@@ -51,3 +51,14 @@ def test_invalid_json_then_good():
 def test_within_limit_fallback_template():
     assert fallback_text(WITHIN) == ("RATES book DV01 is -8,500.00, within its limit of 10,000, "
                                      "with 1,500.00 of headroom.")
+
+
+def test_api_error_falls_back_without_crashing():
+    import anthropic
+    import httpx
+
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    error = anthropic.APIConnectionError(request=request)
+    out, source = explain_with_checks(BREACH, fake(error))
+    assert source == "fallback"
+    assert "800.00 over its limit" in out.explanation
