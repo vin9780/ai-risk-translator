@@ -1,0 +1,61 @@
+import type { Book, ExplainResponse, Job, JobId, JobRenameRecord, PnlBreakdown, PnlDriver, PnlExplainResponse, ProductBreakdown, ProductExplainResponse, RiskSummary, SummaryResponse, Trade } from "./types";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, init);
+  if (!res.ok) {
+    // Show FastAPI's message ("A reason is required...") instead of just the status code.
+    const body = await res.json().catch(() => null);
+    const detail = typeof body?.detail === "string" ? body.detail
+      : Array.isArray(body?.detail) ? body.detail.map((d: { msg: string }) => d.msg).join("; ") : res.statusText;
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+// ?job=test_tor&books=TOR_RATES&books=TOR_FX  (no books = all books in the job)
+const scope = (job: JobId, books: Book[]) =>
+  new URLSearchParams([["job", job], ...books.map((b) => ["books", b])]).toString();
+
+export const getJobs = () => request<Job[]>("/jobs");
+
+export const getSummary = (job: JobId, books: Book[]) => request<SummaryResponse>(`/summary?${scope(job, books)}`);
+
+export const getRisk = (book: Book) => request<RiskSummary>(`/risk/${book}`);
+
+export const getTrades = (book: Book) => request<Trade[]>(`/trades?book=${book}&limit=100`);
+
+export const explain = (book: Book) =>
+  request<ExplainResponse>("/explain", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ book }),
+  });
+
+export const getPnlBreakdown = (driver: PnlDriver, job: JobId, books: Book[]) =>
+  request<PnlBreakdown>(`/pnl/${driver}?${scope(job, books)}`);
+
+export const explainPnl = (driver: PnlDriver, job: JobId, books: Book[]) =>
+  request<PnlExplainResponse>("/explain/pnl", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ driver, job, books }),
+  });
+
+export const getProductBreakdown = (product: string, job: JobId, books: Book[]) =>
+  request<ProductBreakdown>(`/product/${encodeURIComponent(product)}?${scope(job, books)}`);
+
+export const explainProduct = (product: string, job: JobId, books: Book[]) =>
+  request<ProductExplainResponse>("/explain/product", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ product, job, books }),
+  });
+
+export const renameJob = (id: JobId, name: string, reason: string, force = false) =>
+  request<JobRenameRecord>(`/jobs/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, reason, force }),
+  });
+
+export const getRenameHistory = (id: JobId) => request<JobRenameRecord[]>(`/jobs/${id}/renames`);

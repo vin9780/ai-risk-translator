@@ -2,9 +2,9 @@ from app.models import RiskSummary, Trade
 from app.validation import find_unverified
 
 SUMMARY = RiskSummary(
-    book="RATES", total_dv01=-10800.0, trade_count=7, limit=10000,
+    book="TOR_RATES", total_dv01=-10800.0, trade_count=7, limit=10000,
     breach=True, over_by=800.0, headroom=0.0,
-    largest_trade=Trade(trade_id="T021", book="RATES", instrument="10Y Swap",
+    largest_trade=Trade(trade_id="T021", book="TOR_RATES", instrument="10Y Swap",
                         notional=25_000_000, dv01=-2300.0),
 )
 

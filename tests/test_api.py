@@ -18,8 +18,8 @@ def test_list_trades_default_limit():
 
 
 def test_filter_by_book():
-    response = client.get("/trades", params={"book": "CREDIT"})
-    assert all(t["book"] == "CREDIT" for t in response.json())
+    response = client.get("/trades", params={"book": "TOR_CREDIT"})
+    assert all(t["book"] == "TOR_CREDIT" for t in response.json())
 
 
 def test_unknown_trade_returns_404():
@@ -33,7 +33,7 @@ def test_limit_over_100_rejected():
 def test_negative_notional_rejected_by_api():
     trade_data = {
         "trade_id": "T999",
-        "book": "RATES",
+        "book": "TOR_RATES",
         "instrument": "X",
         "notional": -5,
         "dv01": 1.0
@@ -42,17 +42,17 @@ def test_negative_notional_rejected_by_api():
     assert response.status_code == 422 
 
 def test_risk_credit_breach():
-    response = client.get("/risk/CREDIT")
+    response = client.get("/risk/LDN_CREDIT")
     assert response.status_code == 200
     data = response.json()
-    assert data["book"] == "CREDIT"
+    assert data["book"] == "LDN_CREDIT"
     assert data["breach"] is True
 
 def test_risk_fx_no_breach():
-    response = client.get("/risk/FX")
+    response = client.get("/risk/NYC_FX")
     assert response.status_code == 200
     data = response.json()
-    assert data["book"] == "FX"
+    assert data["book"] == "NYC_FX"
     assert data["breach"] is False
 
 def test_risk_invalid_book():
@@ -68,10 +68,10 @@ def test_explain_uses_risk_summary(monkeypatch):
 
     monkeypatch.setattr("app.llm.request_explanation", fake_request)
 
-    response = client.post("/explain", json={"book": "CREDIT"})
+    response = client.post("/explain", json={"book": "LDN_CREDIT"})
     assert response.status_code == 200
     data = response.json()
-    assert data["explanation"] == "Fake explanation for CREDIT"
+    assert data["explanation"] == "Fake explanation for LDN_CREDIT"
     assert data["summary"]["breach"] is True
     assert data["source"] == "claude"
 
@@ -82,6 +82,6 @@ def test_explain_stream_returns_chunks(monkeypatch):
 
     monkeypatch.setattr("app.main.stream_explanation", fake_stream)
 
-    response = client.post("/explain/stream", json={"book": "CREDIT"})
+    response = client.post("/explain/stream", json={"book": "LDN_CREDIT"})
     assert response.status_code == 200
-    assert response.text == "Chunk one. Book is CREDIT."
+    assert response.text == "Chunk one. Book is LDN_CREDIT."

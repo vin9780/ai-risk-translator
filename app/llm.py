@@ -1,7 +1,7 @@
 from anthropic import Anthropic
 from dotenv import load_dotenv
 
-from app.models import ExplanationOutput, RiskSummary
+from app.models import ExplanationOutput, PnlContext, ProductContext, RiskSummary
 
 load_dotenv()
 client = Anthropic()
@@ -55,15 +55,51 @@ Rules:
 
 
 def request_explanation(summary: RiskSummary, extra_instruction: str | None = None) -> ExplanationOutput:
-    """Ask Claude for a structured explanation. Raises ValueError/ValidationError if the JSON is bad."""
-    content = f"<risk_summary>\n{summary.model_dump_json(indent=2)}\n</risk_summary>"
+    """Ask Claude for a structured risk explanation. Raises ValueError/ValidationError if the JSON is bad."""
+    return _ask_json(JSON_SYSTEM_PROMPT, "risk_summary", summary.model_dump_json(indent=2), extra_instruction)
+
+
+PNL_SYSTEM_PROMPT = """You explain a trading desk's daily PnL to non-technical stakeholders in plain English.
+The data in <pnl_summary> describes ONE PnL driver (for example carry or market moves) across all books.
+Rules:
+- Use ONLY the numbers inside <pnl_summary>. Never calculate, round, abbreviate or spell out figures.
+- Write every figure exactly as it appears in <pnl_summary>.
+- Briefly say what this driver means, whether it added to or reduced PnL today, which books and trades
+  drove it, and how USD and CAD compare.
+- Respond with ONLY a JSON object, no other text:
+  {"explanation": "<3-4 plain-English sentences>", "key_drivers": ["<short point>", "<short point>"]}"""
+
+
+def request_pnl_explanation(context: PnlContext, extra_instruction: str | None = None) -> ExplanationOutput:
+    """Ask Claude to explain one PnL driver. Raises ValueError/ValidationError if the JSON is bad."""
+    return _ask_json(PNL_SYSTEM_PROMPT, "pnl_summary", context.model_dump_json(indent=2), extra_instruction)
+
+
+PRODUCT_SYSTEM_PROMPT = """You explain a trading desk's interest-rate risk (DV01) for ONE product type
+to non-technical stakeholders in plain English. DV01 is how much value changes when rates move by one basis point.
+Rules:
+- Use ONLY the numbers inside <product_summary>. Never calculate, round, abbreviate or spell out figures.
+- Write every figure exactly as it appears in <product_summary>.
+- Say how much risk this product carries, how USD and CAD compare, which books and trades drive it,
+  and mention today's PnL for the product.
+- Respond with ONLY a JSON object, no other text:
+  {"explanation": "<3-4 plain-English sentences>", "key_drivers": ["<short point>", "<short point>"]}"""
+
+
+def request_product_explanation(context: ProductContext, extra_instruction: str | None = None) -> ExplanationOutput:
+    """Ask Claude to explain one product's risk. Raises ValueError/ValidationError if the JSON is bad."""
+    return _ask_json(PRODUCT_SYSTEM_PROMPT, "product_summary", context.model_dump_json(indent=2), extra_instruction)
+
+
+def _ask_json(system: str, tag: str, data_json: str, extra_instruction: str | None) -> ExplanationOutput:
+    content = f"<{tag}>\n{data_json}\n</{tag}>"
     if extra_instruction:
         content += f"\n\n{extra_instruction}"
     response = client.messages.create(
         model="claude-haiku-5-5",
         max_tokens=400,
         thinking={"type": "disabled"},
-        system=JSON_SYSTEM_PROMPT,
+        system=system,
         messages=[{"role": "user", "content": content}],
     )
     text = "".join(b.text for b in response.content if b.type == "text")
