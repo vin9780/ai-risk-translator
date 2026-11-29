@@ -1,10 +1,12 @@
 from fastapi.testclient import TestClient
 
-from app.main import TRADES, app
+from app.main import app
+from app.seed import seed_trades
 from app.models import Trade
 from app.risk_data import LIMITS, risk_matrix
 
 client = TestClient(app)
+TRADES = seed_trades()          # exactly what init_db loaded into the database
 
 
 def make(tid, book, ccy, dv01, pnl):

@@ -1,8 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from sqlalchemy import delete
+
+from app.db import SessionLocal
 from app.main import app
+from app.tables import JobRenameRow, JobRow
 
 client = TestClient(app)
 
@@ -10,11 +13,17 @@ client = TestClient(app)
 @pytest.fixture(autouse=True)
 def reset_names():
     """Each test starts from the original names and an empty audit trail."""
-    main.JOB_NAMES.update({j: j for j in main.JOBS})
-    main.JOB_RENAMES.clear()
+    reset()
     yield
-    main.JOB_NAMES.update({j: j for j in main.JOBS})
-    main.JOB_RENAMES.clear()
+    reset()
+
+
+def reset():
+    with SessionLocal() as db:
+        db.execute(delete(JobRenameRow))
+        for job in db.query(JobRow):
+            job.name = job.id
+        db.commit()
 
 
 def name_of(job_id):
@@ -56,3 +65,10 @@ def test_invalid_name_rejected():
 def test_job_id_never_changes():
     client.patch("/jobs/test_ldn", json={"name": "London Desk", "reason": "clearer name"})
     assert client.get("/summary", params={"job": "test_ldn"}).status_code == 200
+
+
+def test_rename_and_audit_are_stored_in_the_database():
+    client.patch("/jobs/test_tor", json={"name": "Toronto Desk", "reason": "clearer name"})
+    with SessionLocal() as db:
+        assert db.get(JobRow, "test_tor").name == "Toronto Desk"
+        assert db.query(JobRenameRow).count() == 1
