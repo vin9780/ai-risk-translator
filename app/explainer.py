@@ -2,6 +2,7 @@
 import logging
 from collections.abc import Callable
 
+import anthropic
 from pydantic import ValidationError
 
 from app import llm
@@ -35,6 +36,10 @@ def explain_with_checks(
     for attempt, source in ((1, "claude"), (2, "claude_retry")):
         try:
             out = call(summary, extra)
+        except anthropic.APIError as e:
+            # Claude unavailable (auth, credits, outage): degrade gracefully, never crash the endpoint.
+            log.error("book=%s attempt=%d Claude API error: %s", summary.book, attempt, e)
+            break
         except (ValueError, ValidationError) as e:
             log.warning("book=%s attempt=%d invalid JSON: %s", summary.book, attempt, e)
             extra = "Your previous answer was not valid JSON. Respond with ONLY the JSON object."
@@ -44,5 +49,5 @@ def explain_with_checks(
             return out, source
         log.warning("book=%s attempt=%d unverified figures: %s", summary.book, attempt, bad)
         extra = RETRY_INSTRUCTION.format(bad=", ".join(bad))
-    log.error("book=%s both attempts failed, using fallback", summary.book)
+    log.error("book=%s no verified explanation, using fallback", summary.book)
     return ExplanationOutput(explanation=fallback_text(summary)), "fallback"
