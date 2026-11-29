@@ -15,25 +15,25 @@ def test_generate_trades_count():
 
 def test_dv01_by_book_sums_per_book():
     trades = [
-        make_trade("T001", "RATES", 100.0),
-        make_trade("T002", "RATES", -40.0),
-        make_trade("T003", "FX", 25.0),
+        make_trade("T001", "TOR_RATES", 100.0),
+        make_trade("T002", "TOR_RATES", -40.0),
+        make_trade("T003", "TOR_FX", 25.0),
     ]
-    assert dv01_by_book(trades) == {"RATES": 60.0, "FX": 25.0}
+    assert dv01_by_book(trades) == {"TOR_RATES": 60.0, "TOR_FX": 25.0}
 
 
 def test_largest_risk_uses_absolute_value():
-    trades = [make_trade("T001", "RATES", 100.0), make_trade("T002", "FX", -500.0)]
+    trades = [make_trade("T001", "TOR_RATES", 100.0), make_trade("T002", "TOR_FX", -500.0)]
     assert largest_risk(trades).trade_id == "T002"
 
 
 def test_check_limits_flags_breach():
-    breaches = check_limits({"CREDIT": -7000.0}, {"CREDIT": 5000})
-    assert breaches == [("CREDIT", -7000.0, 5000)]
+    breaches = check_limits({"TOR_CREDIT": -7000.0}, {"TOR_CREDIT": 5000})
+    assert breaches == [("TOR_CREDIT", -7000.0, 5000)]
 
 
 def test_check_limits_no_breach():
-    assert check_limits({"FX": 100.0}, {"FX": 8000}) == []
+    assert check_limits({"TOR_FX": 100.0}, {"TOR_FX": 8000}) == []
 
 
 def test_invalid_book_rejected():
@@ -42,7 +42,7 @@ def test_invalid_book_rejected():
 
 def test_negative_notional_rejected():
     with pytest.raises(ValidationError):
-        Trade(trade_id="T001", book="RATES", instrument="X", notional=-1_000_000, dv01=1.0)
+        Trade(trade_id="T001", book="TOR_RATES", instrument="X", notional=-1_000_000, dv01=1.0)
 
 def test_generate_trades_is_deterministic():
     import random

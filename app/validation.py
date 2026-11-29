@@ -1,6 +1,6 @@
 import re
 
-from app.models import RiskSummary
+from app.models import PnlContext, ProductContext, RiskSummary
 
 # A number not glued to letters (skips "T019", "5Y"), with optional $, commas, decimals, K/M or %.
 NUMBER = re.compile(r"(?<![\w.])-?\$?\d[\d,]*(?:\.\d+)?(?:[kKmM]|%)?(?!\w)")
@@ -19,15 +19,32 @@ def normalize(token: str) -> float | None:
 
 def allowed_values(s: RiskSummary) -> set[float]:
     """Every number the backend sent to Claude."""
-    vals = {s.total_dv01, s.limit, s.trade_count, s.over_by, s.headroom}
+    vals = {s.total_dv01, s.limit, s.trade_count, s.over_by, s.headroom, s.total_pnl,
+            s.pnl_new, s.pnl_carry, s.pnl_market, s.pnl_reset}
     if s.largest_trade:
-        vals |= {s.largest_trade.dv01, s.largest_trade.notional}
+        vals |= {s.largest_trade.dv01, s.largest_trade.notional, s.largest_trade.pnl}
+    return {abs(round(v, 2)) for v in vals}
+
+
+def allowed_values_pnl(c: PnlContext) -> set[float]:
+    """Every number the backend sent to Claude for a PnL explanation."""
+    vals = {c.usd, c.cad, c.total, c.trade_count, c.gains_count, c.losses_count}
+    vals |= {b.value for b in c.by_book} | {t.value for t in c.top_contributors}
+    return {abs(round(v, 2)) for v in vals}
+
+
+def allowed_values_product(c: ProductContext) -> set[float]:
+    vals = {c.dv01_usd, c.dv01_cad, c.dv01_total, c.pnl_total, c.trade_count}
+    vals |= {b.value for b in c.by_book} | {t.value for t in c.top_contributors}
     return {abs(round(v, 2)) for v in vals}
 
 
 def find_unverified(text: str, summary: RiskSummary) -> list[str]:
     """Numbers in the text that the backend never sent (rounding to whole numbers allowed)."""
-    allowed = allowed_values(summary)
+    return find_unverified_values(text, allowed_values(summary))
+
+
+def find_unverified_values(text: str, allowed: set[float]) -> list[str]:
     bad = []
     for token in NUMBER.findall(text):
         value = normalize(token)
