@@ -1,0 +1,22 @@
+# Local PostgreSQL for development. pgvector image now, so Step 6 (vector search) needs no change.
+# Start:  docker compose up -d      Stop:  docker compose down      Wipe data:  docker compose down -v
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: risk-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-risk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-risk}
+    ports:
+      - "5432:5432"
+    volumes:
+      - risk-db-data:/var/lib/postgresql/data     # data survives container restarts
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-risk} -d ${POSTGRES_DB:-risk}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  risk-db-data:

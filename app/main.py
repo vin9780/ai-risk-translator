@@ -1,24 +1,32 @@
-import random
-from datetime import datetime, timezone
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse, StreamingResponse
+from sqlalchemy.orm import Session
 
+from app import repository as repo
+from app.db import get_db
 from app.explainer import explain_pnl_with_checks, explain_product_with_checks, explain_with_checks
 from app.llm import stream_explanation
 from app.models import (
-    Book, ExplainRequest, ExplainResponse, Job, JobId, JobRenameRecord, JobRenameRequest, PnlBreakdown, PnlDriver, PnlExplainRequest,
-    PnlExplainResponse, ProductBreakdown, ProductExplainRequest, ProductExplainResponse, RiskSummary, SummaryResponse, Trade,
+    Book, ExplainRequest, ExplainResponse, Job, JobId, JobRenameRecord, JobRenameRequest, PnlBreakdown, PnlDriver,
+    PnlExplainRequest, PnlExplainResponse, ProductBreakdown, ProductExplainRequest, ProductExplainResponse,
+    RiskSummary, SummaryResponse, Trade,
 )
 from app.risk_data import (
-    JOBS, LIMITS, PRODUCTS, generate_trades, largest_risk, pnl_breakdown, pnl_context, pnl_explain,
+    PRODUCTS, largest_risk, pnl_breakdown, pnl_context, pnl_explain,
     product_breakdown, product_context, product_matrix, product_row, risk_matrix,
 )
+from app.seed import init_db
 
-app = FastAPI(title="AI Risk Translator")
 
-random.seed(42)
-TRADES: list[Trade] = generate_trades(72)   # 24 per job
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()          # create tables and load synthetic data on first start
+    yield
+
+
+app = FastAPI(title="AI Risk Translator", lifespan=lifespan)
 
 
 @app.get("/", include_in_schema=False)
@@ -32,29 +40,30 @@ def health():
 
 
 @app.get("/trades", response_model=list[Trade])
-def list_trades(book: Book | None = None, limit: int = Query(10, ge=1, le=100)):
-    trades = [t for t in TRADES if book is None or t.book == book]
-    return trades[:limit]
+def list_trades(book: Book | None = None, limit: int = Query(10, ge=1, le=100), db: Session = Depends(get_db)):
+    return repo.load_trades(db, [book] if book else None)[:limit]
 
 
 @app.get("/trades/{trade_id}", response_model=Trade)
-def get_trade(trade_id: str):
-    for t in TRADES:
-        if t.trade_id == trade_id:
-            return t
+def get_trade(trade_id: str, db: Session = Depends(get_db)):
+    trade = repo.get_trade(db, trade_id)
+    if trade:
+        return trade
     raise HTTPException(status_code=404, detail=f"Trade {trade_id} not found")
 
 
 @app.post("/trades", response_model=Trade, status_code=201)
-def add_trade(trade: Trade):
-    TRADES.append(trade)
-    return trade
+def add_trade(trade: Trade, db: Session = Depends(get_db)):
+    try:
+        return repo.insert_trade(db, trade)
+    except repo.DuplicateError as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
-def build_risk_summary(book: Book) -> RiskSummary:
-    trades = [t for t in TRADES if t.book == book]
+def build_risk_summary(db: Session, book: Book) -> RiskSummary:
+    trades = repo.load_trades(db, [book])
     total = round(sum(t.dv01 for t in trades), 2)
-    limit = LIMITS[book]
+    limit = repo.limits(db)[book]
     return RiskSummary(
         book=book,
         total_dv01=total,
@@ -72,62 +81,55 @@ def build_risk_summary(book: Book) -> RiskSummary:
     )
 
 
-def select(job: JobId, books: list[Book] | None) -> tuple[list[str], list[Trade]]:
+def select(db: Session, job: JobId, books: list[Book] | None) -> tuple[list[str], list[Trade]]:
     """Books picked in the dropdown (default: all books in the job) and their trades."""
-    job_books = JOBS[job]["books"]
+    job_books = repo.job_books(db, job)
     chosen = [b for b in job_books if not books or b in books]   # keep the job's display order
     outside = [b for b in (books or []) if b not in job_books]
     if outside:
         raise HTTPException(status_code=400, detail=f"Books {outside} are not in job {job}")
-    return chosen, [t for t in TRADES if t.book in chosen]
-
-
-# Display names and their audit trail (in memory for now; moves to PostgreSQL in step 3).
-JOB_NAMES: dict[str, str] = {job_id: job_id for job_id in JOBS}
-JOB_RENAMES: list[JobRenameRecord] = []
+    return chosen, repo.load_trades(db, chosen)
 
 
 @app.get("/jobs", response_model=list[Job])
-def list_jobs():
+def list_jobs(db: Session = Depends(get_db)):
     """Landing page: one row per regional job with headline numbers."""
-    jobs = []
-    for job_id, cfg in JOBS.items():
-        books, trades = select(job_id, None)
-        rows, total = risk_matrix(trades, LIMITS, books)
-        jobs.append(Job(id=job_id, name=JOB_NAMES[job_id], region=cfg["region"], books=books, trade_count=len(trades),
+    jobs, limits = [], repo.limits(db)
+    for row in repo.list_jobs(db):
+        books, trades = select(db, row.id, None)
+        rows, total = risk_matrix(trades, limits, books)
+        jobs.append(Job(id=row.id, name=row.name, region=row.region, books=books, trade_count=len(trades),
                         dv01_total=total.dv01_total, pnl_total=total.pnl_total,
                         breaches=sum(r.breach for r in rows)))
     return jobs
 
 
 @app.patch("/jobs/{job_id}", response_model=JobRenameRecord)
-def rename_job(job_id: JobId, request: JobRenameRequest):
+def rename_job(job_id: JobId, request: JobRenameRequest, db: Session = Depends(get_db)):
     """Rename a job's display name. A reason is required unless the trader explicitly force-saves."""
     new_name, reason = request.name.strip(), request.reason.strip()
     if not reason and not request.force:
         raise HTTPException(status_code=422, detail="A reason is required to rename a job (or use force save).")
-    if new_name == JOB_NAMES[job_id]:
+    current = next(j.name for j in repo.list_jobs(db) if j.id == job_id)
+    if new_name == current:
         raise HTTPException(status_code=400, detail="The new name is the same as the current name.")
-    if any(n.lower() == new_name.lower() for j, n in JOB_NAMES.items() if j != job_id):
-        raise HTTPException(status_code=409, detail=f"Another job is already called '{new_name}'.")
-    record = JobRenameRecord(job=job_id, old_name=JOB_NAMES[job_id], new_name=new_name, reason=reason,
-                             forced=not reason, at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
-    JOB_NAMES[job_id] = new_name
-    JOB_RENAMES.append(record)
-    return record
+    try:
+        return repo.rename_job(db, job_id, new_name, reason)
+    except repo.DuplicateError as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
 @app.get("/jobs/{job_id}/renames", response_model=list[JobRenameRecord])
-def job_rename_history(job_id: JobId):
+def job_rename_history(job_id: JobId, db: Session = Depends(get_db)):
     """Audit trail for one job, newest first."""
-    return [r for r in reversed(JOB_RENAMES) if r.job == job_id]
+    return repo.rename_history(db, job_id)
 
 
 @app.get("/summary", response_model=SummaryResponse)
-def get_summary(job: JobId, books: list[Book] | None = Query(None)):
+def get_summary(job: JobId, books: list[Book] | None = Query(None), db: Session = Depends(get_db)):
     """Desk overview for one job: risk per selected book by currency, plus PnL explained by driver."""
-    chosen, trades = select(job, books)
-    rows, total = risk_matrix(trades, LIMITS, chosen)
+    chosen, trades = select(db, job, books)
+    rows, total = risk_matrix(trades, repo.limits(db), chosen)
     explain_rows, explain_total = pnl_explain(trades)
     return SummaryResponse(rows=rows, total=total, by_product=product_matrix(trades),
                            product_total=product_row("TOTAL", trades),
@@ -135,29 +137,29 @@ def get_summary(job: JobId, books: list[Book] | None = Query(None)):
 
 
 @app.get("/product/{product}", response_model=ProductBreakdown)
-def get_product_breakdown(product: str, job: JobId, books: list[Book] | None = Query(None)):
+def get_product_breakdown(product: str, job: JobId, books: list[Book] | None = Query(None), db: Session = Depends(get_db)):
     """Drill-down for one product row of the risk matrix, over the selected books."""
     if product not in PRODUCTS:
         raise HTTPException(status_code=404, detail=f"Unknown product {product}")
-    _, trades = select(job, books)
+    _, trades = select(db, job, books)
     return product_breakdown(trades, product)
 
 
 @app.get("/pnl/{driver}", response_model=PnlBreakdown)
-def get_pnl_breakdown(driver: PnlDriver, job: JobId, books: list[Book] | None = Query(None)):
+def get_pnl_breakdown(driver: PnlDriver, job: JobId, books: list[Book] | None = Query(None), db: Session = Depends(get_db)):
     """Drill-down for one PnL driver over the selected books."""
-    _, trades = select(job, books)
+    _, trades = select(db, job, books)
     return pnl_breakdown(trades, driver)
 
 
 @app.get("/risk/{book}", response_model=RiskSummary)
-def get_book_risk(book: Book):
-    return build_risk_summary(book)
+def get_book_risk(book: Book, db: Session = Depends(get_db)):
+    return build_risk_summary(db, book)
 
 
 @app.post("/explain", response_model=ExplainResponse)
-def explain(request: ExplainRequest):
-    summary = build_risk_summary(request.book)
+def explain(request: ExplainRequest, db: Session = Depends(get_db)):
+    summary = build_risk_summary(db, request.book)
     out, source = explain_with_checks(summary)
     return ExplainResponse(
         book=request.book,
@@ -168,9 +170,9 @@ def explain(request: ExplainRequest):
     )
 
 @app.post("/explain/pnl", response_model=PnlExplainResponse)
-def explain_pnl(request: PnlExplainRequest):
+def explain_pnl(request: PnlExplainRequest, db: Session = Depends(get_db)):
     """AI explanation of one PnL driver: code builds the facts, Claude explains, code checks."""
-    chosen, trades = select(request.job, request.books)
+    chosen, trades = select(db, request.job, request.books)
     context = pnl_context(trades, request.driver, chosen)
     out, source = explain_pnl_with_checks(context)
     return PnlExplainResponse(driver=request.driver, explanation=out.explanation,
@@ -178,19 +180,19 @@ def explain_pnl(request: PnlExplainRequest):
 
 
 @app.post("/explain/product", response_model=ProductExplainResponse)
-def explain_product(request: ProductExplainRequest):
+def explain_product(request: ProductExplainRequest, db: Session = Depends(get_db)):
     """AI explanation of one product's risk over the selected books."""
     if request.product not in PRODUCTS:
         raise HTTPException(status_code=404, detail=f"Unknown product {request.product}")
-    chosen, trades = select(request.job, request.books)
+    chosen, trades = select(db, request.job, request.books)
     out, source = explain_product_with_checks(product_context(trades, request.product, chosen))
     return ProductExplainResponse(product=request.product, explanation=out.explanation,
                                   key_drivers=out.key_drivers, source=source)
 
 
 @app.post("/explain/stream")
-def explain_stream(request: ExplainRequest):
-    summary = build_risk_summary(request.book)
+def explain_stream(request: ExplainRequest, db: Session = Depends(get_db)):
+    summary = build_risk_summary(db, request.book)
     return StreamingResponse(
         stream_explanation(summary),
         media_type="text/plain",
