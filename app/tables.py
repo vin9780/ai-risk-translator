@@ -57,3 +57,12 @@ class JobRenameRow(Base):
     reason: Mapped[str] = mapped_column(String(300), default="")
     forced: Mapped[bool] = mapped_column(Boolean, default=False)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ProcessedEventRow(Base):
+    """Every Kafka event ID we've applied. Kafka can deliver a message twice; this makes the second one a no-op."""
+    __tablename__ = "processed_events"
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    trade_id: Mapped[str] = mapped_column(String(10), index=True)
+    event_type: Mapped[str] = mapped_column(String(10))
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -29,8 +29,15 @@ export default function Home({ job, books, onBooksChange, onSelect, onSelectProd
 
   // Re-fetch whenever the job or the book selection changes; the backend does every sum.
   const key = books.join(",");
+  const [updated, setUpdated] = useState<Date | null>(null);
+  // Live view: re-fetch every 5 seconds so trades arriving through Kafka show up without a page reload.
   useEffect(() => {
-    getSummary(job.id, books).then(setData).catch((e) => setError(String(e)));
+    const load = () => getSummary(job.id, books)
+      .then((d) => { setData(d); setUpdated(new Date()); setError(null); })
+      .catch((e) => setError(String(e)));
+    load();
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
   }, [job.id, key]);
 
   const riskColumns = useMemo((): ColDef<ProductRow>[] => [
@@ -48,7 +55,7 @@ export default function Home({ job, books, onBooksChange, onSelect, onSelectProd
     num<PnlExplainRow>("total", "Total"),
   ], []);
 
-  if (error) return <p className="error">Could not load the summary: {error}. Is FastAPI running on port 8000?</p>;
+  if (error && !data) return <p className="error">Could not load the summary: {error}. Is FastAPI running on port 8000?</p>;
   if (!data) return <p className="muted">Loading risk summary…</p>;
 
   return (
@@ -57,6 +64,8 @@ export default function Home({ job, books, onBooksChange, onSelect, onSelectProd
       <div>
         <h2>{job.name} <span className="muted">· {job.region}</span></h2>
         <span className="muted">Showing {books.length === job.books.length ? "all books" : books.join(", ")}</span>
+        {error && data && <span className="error" style={{ marginLeft: 12 }}>Refresh failed, showing last data</span>}
+        {updated && !error && <span className="live"><span className="live-dot" /> Live · updated {updated.toLocaleTimeString()}</span>}
       </div>
       <BookPicker all={job.books} selected={books} onChange={onBooksChange} />
     </div>
