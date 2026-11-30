@@ -19,7 +19,9 @@ def init_db() -> bool:
     """Create missing tables; load jobs, books and trades only if the database is empty.
     Returns True if data was loaded."""
     Base.metadata.create_all(engine)
+    from app.snapshots import seed_previous_close
     with SessionLocal() as db:
+        seed_previous_close(db, seed_trades())       # needs no jobs/trades rows, so safe on an existing database
         if db.scalar(select(func.count()).select_from(JobRow)):
             return False
         for pos, (job_id, cfg) in enumerate(JOBS.items()):

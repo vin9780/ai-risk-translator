@@ -79,6 +79,43 @@ TOOLS = [
         },
     },
     {
+        "name": "list_snapshots",
+        "description": "List saved risk snapshots (points in time such as 'Previous close' or 'Start of day'), "
+                       "newest first, with their IDs. Call this before compare_risk.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "compare_risk",
+        "description": "Explain how DV01 changed between a snapshot and now (or between two snapshots) for every "
+                       "book in a job. For each book: DV01 before and after, the change, and the change split into "
+                       "new trades, matured or removed trades, and changes on existing trades (market moves); "
+                       "breach status before and now; plus the trades that moved risk the most. "
+                       "Use it for 'what changed overnight / since the close / since this morning' questions.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "from_snapshot_id": {"type": "integer"},
+                "to_snapshot_id": {"type": "integer", "description": "Omit to compare against live risk"},
+            },
+            "required": ["job_id", "from_snapshot_id"],
+        },
+    },
+    {
+        "name": "what_if_rate_move",
+        "description": "Estimate how much each book in a job would gain or lose if interest rates moved by a "
+                       "number of basis points (positive = rates up). Linear estimate: DV01 x basis points, "
+                       "ignoring convexity. Use for 'what if rates rise/fall by X bp' questions.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "bp": {"type": "number", "description": "Rate move in basis points, between -200 and 200"},
+            },
+            "required": ["job_id", "bp"],
+        },
+    },
+    {
         "name": "get_trade",
         "description": "All details of one trade by its ID (e.g. T013): book, instrument, trader, counterparty, "
                        "currency, notional, DV01 and today's PnL by driver.",
@@ -211,6 +248,30 @@ def _policies(db: Session, query: str) -> dict:
     return {"query": query, "sections": search(query)}
 
 
+def _snapshots(db: Session) -> dict:
+    from app.snapshots import list_snapshots
+    snaps = list_snapshots(db)
+    return {"snapshots": snaps, "snapshot_count": len(snaps)}
+
+
+def _compare(db: Session, job_id: str, from_snapshot_id: int, to_snapshot_id: int | None = None) -> dict:
+    from app.snapshots import SnapshotError, compare
+    name = _check_job(db, job_id)
+    try:
+        return {"name": name, **compare(db, job_id, int(from_snapshot_id), to_snapshot_id and int(to_snapshot_id))}
+    except SnapshotError as e:
+        raise ToolError(str(e))
+
+
+def _what_if(db: Session, job_id: str, bp: float) -> dict:
+    from app.snapshots import SnapshotError, what_if
+    name = _check_job(db, job_id)
+    try:
+        return {"name": name, **what_if(db, job_id, float(bp))}
+    except SnapshotError as e:
+        raise ToolError(str(e))
+
+
 def _trade(db: Session, trade_id: str) -> dict:
     t = repo.get_trade(db, trade_id)
     if t is None:
@@ -225,6 +286,9 @@ HANDLERS = {
     "get_pnl_breakdown": _pnl,
     "get_product_summary": _product,
     "search_policies": _policies,
+    "list_snapshots": lambda db: _snapshots(db),
+    "compare_risk": _compare,
+    "what_if_rate_move": _what_if,
     "get_trade": _trade,
 }
 assert set(HANDLERS) == {t["name"] for t in TOOLS}, "every tool schema needs a handler"

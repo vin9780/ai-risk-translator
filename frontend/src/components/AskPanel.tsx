@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ask } from "../api";
+import RichText from "./RichText";
 import type { AskResponse, Job } from "../types";
 
 const SOURCE_LABEL = { claude: "Claude", claude_retry: "Claude (retried)", fallback: "Fallback", clarification: "Needs detail" };
@@ -42,7 +43,7 @@ export default function AskPanel({ job }: { job: Job }) {
       {error && <p className="error">{error}</p>}
       {answer && (
         <div className="ask-answer">
-          <p className="explanation">{answer.answer}</p>
+          <div className="explanation"><RichText text={answer.answer} /></div>
           {answer.source === "clarification" && (
             <div className="ask-examples">
               {answer.options.map((o) => (

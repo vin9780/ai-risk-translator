@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import RichText from "./RichText";
 import type { AiAnswer } from "../types";
 
 const SOURCE_LABEL: Record<AiAnswer["source"], string> = {
@@ -34,7 +35,7 @@ export default function AiPanel({ onExplain, hint, resetKey }: {
       {!answer && !loading && <p className="muted">{hint}</p>}
       {answer && (
         <>
-          <p className="explanation">{answer.explanation}</p>
+          <div className="explanation"><RichText text={answer.explanation} /></div>
           {answer.key_drivers.length > 0 && (
             <ul className="drivers">{answer.key_drivers.map((d) => <li key={d}>{d}</li>)}</ul>
           )}

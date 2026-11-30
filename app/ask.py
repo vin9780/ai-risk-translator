@@ -14,7 +14,7 @@ from app.validation import NUMBER, find_unverified_values, normalize, wording_is
 log = logging.getLogger("ask")
 
 MODEL = "claude-haiku-5-5"
-MAX_STEPS = 6          # Claude calls per question, so a confused model can never loop forever
+MAX_STEPS = 8          # Claude calls per question, so a confused model can never loop forever
 
 SYSTEM_PROMPT = """You are a risk assistant for a trading desk. You answer questions about DV01 risk, limits and PnL.
 Rules:
@@ -32,6 +32,11 @@ Rules:
 - For rules, deadlines, who to notify, or definitions, call search_policies and cite the section IDs you
   used in square brackets, e.g. [ESC-2.1]. Only cite sections that search_policies returned. If the
   policies don't cover the question, say so.
+- For "what changed" questions, investigate like an analyst: list_snapshots, compare_risk, then look at
+  the books and trades that moved most (and the policy if a new breach appeared). Explain the change by
+  its parts - new trades, matured trades, moves on existing trades - using the figures the tools give,
+  and include every part that is not zero. Describe limit status only with the limit_status field.
+- What-if figures are estimates: say so, and mention they ignore convexity.
 - Never assume which book, product, job or trade the trader means. If the answer depends on it and it isn't
   stated or clear from context (for example "my book", "my limit", "this trade"), look up the valid choices
   and call ask_user. A general question about the rules that doesn't depend on a specific book should be

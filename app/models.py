@@ -237,3 +237,7 @@ class AskResponse(BaseModel):
     tool_calls: list[ToolCall] = []      # which tools Claude used, shown in the UI for transparency
     options: list[str] = []              # set when Claude asks a clarifying question instead of answering
     source: Literal["claude", "claude_retry", "fallback", "clarification"] = "claude"
+
+
+class SnapshotRequest(BaseModel):
+    label: str = Field(min_length=2, max_length=40)
