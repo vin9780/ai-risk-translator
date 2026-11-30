@@ -122,3 +122,16 @@ def test_falls_back_to_keyword_search_if_vectors_unavailable(monkeypatch):
             raise RuntimeError("database down")
     monkeypatch.setattr(rag, "default_retriever", lambda: Broken())
     assert "LIM-3.2" in [h["section_id"] for h in rag.search("LIM-3.2 temporary limit increase")]
+
+
+def test_tokenizer_matches_case_and_punctuation():
+    from app.rag.retriever import tokenize
+    assert tokenize("What does Headroom mean?") == ["headroom", "mean"]
+    assert "esc-2.1" in tokenize("see ESC-2.1, the first step")
+
+
+def test_keyword_search_finds_headroom_definition():
+    from app.rag.documents import load_chunks
+    from app.rag.retriever import make_bm25
+    top = [d.metadata["section_id"] for d in make_bm25(list(load_chunks())).invoke("what does headroom mean")]
+    assert "GLO-5" in top[:2]          # was missing entirely before the tokenizer fix

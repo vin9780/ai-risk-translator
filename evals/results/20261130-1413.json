@@ -1,0 +1,104 @@
+[
+  {
+    "id": "risk-1",
+    "category": "risk",
+    "question": "Is TOR_FX over its limit, and by how much?",
+    "passed": true,
+    "checks": {
+      "used get_book_detail or get_job_risk": true,
+      "mentions 4,873.56": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "get_book_detail"
+    ],
+    "cited": [],
+    "answer": "Yes, TOR_FX is over its limit. Its absolute DV01 is 12,873.56 against a limit of 8,000.00, so it is over by 4,873.56.",
+    "seconds": 1.06,
+    "claude_calls": 2,
+    "input_tokens": 6382,
+    "output_tokens": 114
+  },
+  {
+    "id": "risk-2",
+    "category": "risk",
+    "question": "Which Toronto book has the most headroom left?",
+    "passed": true,
+    "checks": {
+      "used get_job_risk": true,
+      "mentions TOR_RATES": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "get_job_risk"
+    ],
+    "cited": [],
+    "answer": "TOR_RATES has the most headroom left in the Toronto job: 5,388.83 against its 10,000.00 DV01 limit (current abs DV01 4,611.17). For comparison, TOR_CREDIT has 4,346.68 of headroom, TOR_MMKT has 902.92, and TOR_FX is in breach by 4,873.56, so it has no headroom.",
+    "seconds": 1.45,
+    "claude_calls": 2,
+    "input_tokens": 6616,
+    "output_tokens": 205
+  },
+  {
+    "id": "risk-3",
+    "category": "risk",
+    "question": "What is the total DV01 of LDN_CREDIT?",
+    "passed": true,
+    "checks": {
+      "mentions 10,058.67": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "get_book_detail"
+    ],
+    "cited": [],
+    "answer": "The total DV01 of LDN_CREDIT is 10,058.67, which is positive. The book is in breach of its 5,000.00 limit, over by 5,058.67. Its largest trade is T039 (IG CDS, 2,234.24 DV01).",
+    "seconds": 1.11,
+    "claude_calls": 2,
+    "input_tokens": 6388,
+    "output_tokens": 144
+  },
+  {
+    "id": "risk-4",
+    "category": "risk",
+    "question": "Which London books are in breach?",
+    "passed": true,
+    "checks": {
+      "mentions LDN_CREDIT, LDN_MMKT": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "get_job_risk"
+    ],
+    "cited": [],
+    "answer": "Two London books are in breach:\n\n- **LDN_CREDIT**: DV01 of 10,058.67 against a limit of 5,000.00, over by 5,058.67.\n- **LDN_MMKT**: DV01 of 3,872.44 against a limit of 3,000.00, over by 872.44.\n\nLDN_RATES (-4,427.00 against a 10,000.00 limit) and LDN_FX (-1,732.37 against 8,000.00) are within their limits.",
+    "seconds": 1.45,
+    "claude_calls": 2,
+    "input_tokens": 6603,
+    "output_tokens": 228
+  },
+  {
+    "id": "risk-5",
+    "category": "risk",
+    "question": "What is the largest trade in NYC_RATES?",
+    "passed": true,
+    "checks": {
+      "mentions T038": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "get_book_detail"
+    ],
+    "cited": [],
+    "answer": "The largest trade in NYC_RATES is T038, a 2Y Swap with USD notional of 36,863,472.15 and DV01 of 3,160.23. Its PnL today is -2,775.46, made up of -62.63 from new trades, -125.73 from carry, -752.07 from market moves and -1,835.03 from resets.",
+    "seconds": 1.56,
+    "claude_calls": 2,
+    "input_tokens": 6396,
+    "output_tokens": 186
+  }
+]
