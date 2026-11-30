@@ -51,3 +51,12 @@ def find_unverified_values(text: str, allowed: set[float]) -> list[str]:
         if value is None or not any(abs(value - a) <= 0.5 for a in allowed):
             bad.append(token)
     return bad
+
+
+# "absolute DV01 is -12,873.56": an absolute value can never be negative.
+NEGATIVE_ABSOLUTE = re.compile(r"\babsolute\b[^.]{0,30}?(?<![\w.])(-\$?\d[\d,]*(?:\.\d+)?)", re.IGNORECASE)
+
+
+def wording_issues(text: str) -> list[str]:
+    """Statements that are wrong whatever the numbers are."""
+    return [f"absolute value written as negative ({m})" for m in NEGATIVE_ABSOLUTE.findall(text)]

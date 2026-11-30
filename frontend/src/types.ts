@@ -138,9 +138,17 @@ export interface ToolCall {
   input: Record<string, unknown>;
 }
 
+export interface PolicySource {
+  section_id: string;
+  document: string;
+  heading: string;
+}
+
 export interface AskResponse {
   question: string;
   answer: string;
+  sources: PolicySource[];
   tool_calls: ToolCall[];
-  source: "claude" | "claude_retry" | "fallback";
+  options: string[];
+  source: "claude" | "claude_retry" | "fallback" | "clarification";
 }

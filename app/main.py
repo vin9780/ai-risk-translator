@@ -178,6 +178,13 @@ def ask(request: AskRequest, db: Session = Depends(get_db)):
     return answer_question(db, request.question.strip(), request.job_id)
 
 
+@app.get("/policies/search")
+def policy_search(q: str = Query(min_length=2, max_length=300)):
+    """Hybrid search over the policy documents (debugging and demos)."""
+    from app.rag.retriever import search
+    return search(q)
+
+
 @app.post("/explain/stream")
 def explain_stream(request: ExplainRequest, db: Session = Depends(get_db)):
     summary = build_risk_summary(db, request.book)

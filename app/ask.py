@@ -1,14 +1,15 @@
 """Free-form questions: Claude decides which tools to call, code runs them, code checks the final answer."""
 import json
 import logging
+import re
 from collections.abc import Callable
 
 import anthropic
 from sqlalchemy.orm import Session
 
-from app.models import AskResponse, ToolCall
-from app.tools import TOOLS, ToolError, run_tool
-from app.validation import find_unverified_values
+from app.models import AskResponse, PolicySource, ToolCall
+from app.tools import ASK_USER_TOOL, TOOLS, ToolError, run_tool
+from app.validation import NUMBER, find_unverified_values, normalize, wording_issues
 
 log = logging.getLogger("ask")
 
@@ -21,12 +22,23 @@ Rules:
 - Use ONLY numbers that appear in tool results. Never add, subtract, average or round them, and never
   compute percentages. If the user asks for a calculation the tools don't provide, say you can only
   report the figures the risk engine calculated.
+- DV01 is signed (negative means the book loses value when rates rise). Compare against limits using
+  abs_dv01, and never call a negative number "absolute".
 - Format figures for a trader: thousands separators and two decimals, minus sign for losses
   (e.g. -7,425.97, 1,250.00). Formatting must never change the value. Say "nothing" or "no impact"
   instead of writing 0.00.
 - Refer to jobs by their display name ("name" in tool results), not their ID.
 - Explain the "why": name the largest trades behind a move, and point out when trades offset each other.
+- For rules, deadlines, who to notify, or definitions, call search_policies and cite the section IDs you
+  used in square brackets, e.g. [ESC-2.1]. Only cite sections that search_policies returned. If the
+  policies don't cover the question, say so.
+- Never assume which book, product, job or trade the trader means. If the answer depends on it and it isn't
+  stated or clear from context (for example "my book", "my limit", "this trade"), look up the valid choices
+  and call ask_user. A general question about the rules that doesn't depend on a specific book should be
+  answered directly.
 - Keep answers short: 2-5 plain-English sentences."""
+
+CITATION = re.compile(r"\[([A-Z]{2,5}-\d+(?:\.\d+)?)\]")
 
 FALLBACK = ("I couldn't give an answer I could verify against the risk data. "
             "Please try asking about a specific job, book or trade.")
@@ -43,7 +55,7 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
 
     for step in range(MAX_STEPS):
         try:
-            response = create(model=MODEL, max_tokens=800, system=system, tools=TOOLS,
+            response = create(model=MODEL, max_tokens=800, system=system, tools=TOOLS + [ASK_USER_TOOL],
                               messages=messages, thinking={"type": "disabled"})
         except anthropic.APIError as e:
             log.error("ask step=%d Claude API error: %s", step, e)
@@ -51,6 +63,13 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
 
         if response.stop_reason == "tool_use":
             # Keep Claude's turn (including its tool_use blocks), then answer every tool call.
+            clarify = next((b for b in response.content if b.type == "tool_use" and b.name == "ask_user"), None)
+            if clarify is not None:
+                q, options = clarify.input.get("question", ""), clarify.input.get("options", [])
+                if q and isinstance(options, list) and 2 <= len(options) <= 6:
+                    calls.append(ToolCall(name="ask_user", input=clarify.input))
+                    return AskResponse(question=question, answer=q, options=[str(o) for o in options],
+                                       tool_calls=calls, source="clarification")
             messages.append({"role": "assistant", "content": response.content})
             results = []
             for block in response.content:
@@ -72,7 +91,7 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
         text = "".join(b.text for b in response.content if b.type == "text").strip()
         bad = unverified(text, facts) if text else ["(empty answer)"]
         if not bad:
-            return AskResponse(question=question, answer=text, tool_calls=calls,
+            return AskResponse(question=question, answer=text, tool_calls=calls, sources=cited(text, facts),
                                source="claude_retry" if retried else "claude")
         log.warning("ask step=%d unverified figures: %s", step, bad)
         if retried:
@@ -80,21 +99,45 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
         retried = True
         messages.append({"role": "assistant", "content": response.content})
         messages.append({"role": "user", "content":
-                         f"Your answer contained figures that are not in the tool results: {', '.join(bad)}. "
-                         "Answer again using ONLY figures from tool results, written exactly as given."})
+                         f"Your answer had figures or citations not in the tool results, or wrong wording: "
+                         f"{', '.join(bad)}. Answer again using ONLY figures from "
+                         "tool results, written correctly, and citing ONLY section IDs that search_policies returned."})
 
     log.error("ask: no verified answer for %r", question)
     return AskResponse(question=question, answer=FALLBACK, tool_calls=calls, source="fallback")
 
 
 def unverified(text: str, facts: list) -> list[str]:
-    """Numbers in the answer that no tool returned. Names like '3M T-Bill' or 'TOR_FX' are removed first
-    so the digits inside them are not mistaken for figures."""
+    """Numbers and policy citations in the answer that no tool returned. Names like '3M T-Bill' or 'TOR_FX'
+    are removed first so the digits inside them are not mistaken for figures."""
     numbers, strings = set(), set()
     _collect(facts, numbers, strings)
+    known_sections = {sec["section_id"] for sec in _sections(facts)}
+    bad = [f"[{c}]" for c in CITATION.findall(text) if c not in known_sections] + wording_issues(text)
     for s in sorted(strings, key=len, reverse=True):
         text = text.replace(s, " ")
-    return find_unverified_values(text, {abs(round(n, 2)) for n in numbers} | {0, 1})   # "1 basis point"
+    # numbers written inside policy text ("within 15 minutes", "limit of 5,000") count as tool facts too
+    for s in strings:
+        for token in NUMBER.findall(s):
+            value = normalize(token)
+            if value is not None:
+                numbers.add(value)
+    return bad + find_unverified_values(text, {abs(round(n, 2)) for n in numbers} | {0, 1})   # "1 basis point"
+
+
+def cited(text: str, facts: list) -> list[PolicySource]:
+    """The policy sections the answer actually cites, in the order first cited."""
+    by_id = {sec["section_id"]: sec for sec in _sections(facts)}
+    out, seen = [], set()
+    for c in CITATION.findall(text):
+        if c in by_id and c not in seen:
+            seen.add(c)
+            out.append(PolicySource(section_id=c, document=by_id[c]["document"], heading=by_id[c]["heading"]))
+    return out
+
+
+def _sections(facts: list) -> list[dict]:
+    return [sec for f in facts if isinstance(f, dict) for sec in f.get("sections", [])]
 
 
 def _collect(value, numbers: set, strings: set) -> None:

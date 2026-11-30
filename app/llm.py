@@ -50,6 +50,7 @@ Rules:
 - Use ONLY the numbers inside <risk_summary>. Never calculate, round, abbreviate or spell out figures.
 - Write every figure exactly as it appears in <risk_summary>.
 - Say whether the book is within or over its limit, and name the largest trade if one is given.
+- DV01 is signed. Compare against the limit using abs_dv01, and never call a negative number "absolute".
 - Respond with ONLY a JSON object, no other text:
   {"explanation": "<3-4 plain-English sentences>", "key_drivers": ["<short point>", "<short point>"]}"""
 

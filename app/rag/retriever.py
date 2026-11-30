@@ -1,0 +1,49 @@
+"""Hybrid search: BM25 (exact words, codes like 'ESC-2.1' or 'MMKT') + vectors (meaning, paraphrases),
+merged with Reciprocal Rank Fusion by LangChain's EnsembleRetriever."""
+import logging
+from functools import lru_cache
+
+from langchain_classic.retrievers import EnsembleRetriever
+from langchain_community.retrievers import BM25Retriever
+from langchain_core.retrievers import BaseRetriever
+
+from app.rag.documents import load_chunks
+
+TOP_K = 4
+log = logging.getLogger("rag")
+
+
+def build_retriever(vector_retriever: BaseRetriever | None = None, k: int = TOP_K) -> EnsembleRetriever:
+    chunks = list(load_chunks())
+    bm25 = BM25Retriever.from_documents(chunks, k=k)
+    if vector_retriever is None:
+        from app.rag.store import vector_store
+        vector_retriever = vector_store().as_retriever(search_kwargs={"k": k})
+    # The query is embedded at search time; BM25 runs alongside; RRF merges the two ranked lists.
+    return EnsembleRetriever(retrievers=[bm25, vector_retriever], weights=[0.5, 0.5], id_key="section_id")
+
+
+@lru_cache
+def default_retriever() -> EnsembleRetriever:
+    return build_retriever()
+
+
+def search(query: str, k: int = TOP_K, retriever: BaseRetriever | None = None) -> list[dict]:
+    """Top sections for a query, one hit per section, best first."""
+    try:
+        docs = (retriever or default_retriever()).invoke(query)
+    except Exception as e:
+        # Vector side unavailable (database down, not ingested yet): degrade to keyword search only.
+        log.error("hybrid search failed, using BM25 only: %s", e)
+        docs = BM25Retriever.from_documents(list(load_chunks()), k=k * 2).invoke(query)
+    hits, seen = [], set()
+    for d in docs:
+        sid = d.metadata["section_id"]
+        if sid in seen:
+            continue
+        seen.add(sid)
+        hits.append({"section_id": sid, "document": d.metadata["document"], "heading": d.metadata["heading"],
+                     "text": d.page_content.split("\n", 1)[-1]})
+        if len(hits) == k:
+            break
+    return hits

@@ -17,6 +17,7 @@ def build_risk_summary(db: Session, book: Book) -> RiskSummary:
     return RiskSummary(
         book=book,
         total_dv01=total,
+        abs_dv01=abs(total),
         trade_count=len(trades),
         largest_trade=largest_risk(trades) if trades else None,
         limit=limit,

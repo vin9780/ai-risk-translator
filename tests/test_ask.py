@@ -95,7 +95,7 @@ def test_invented_figure_is_retried_then_falls_back():
     )
     r = ask(fake)
     assert r.source == "fallback" and r.answer == FALLBACK
-    assert "figures that are not in the tool results" in fake.sent[2][-1]["content"]
+    assert "not in the tool results" in fake.sent[2][-1]["content"]
 
 
 def test_retry_can_succeed():
@@ -129,7 +129,7 @@ def test_every_tool_runs_against_the_database():
         assert run_tool(db, "get_pnl_breakdown", {"job_id": "test_nyc", "driver": "carry"})["top_trades"]
         assert run_tool(db, "get_trade", {"trade_id": "T001"})["trade_id"] == "T001"
     assert {t["name"] for t in TOOLS} == {"list_jobs", "get_job_risk", "get_book_detail", "get_pnl_breakdown",
-                                          "get_product_summary", "get_trade"}
+                                          "get_product_summary", "search_policies", "get_trade"}
 
 
 def test_ask_endpoint(monkeypatch):
@@ -162,3 +162,39 @@ def test_job_tools_return_display_name():
     with SessionLocal() as db:
         assert run_tool(db, "get_product_summary", {"job_id": "test_tor", "product": "Bond"})["name"]
         assert run_tool(db, "get_job_risk", {"job_id": "test_tor"})["name"]
+
+
+def test_negative_absolute_wording_triggers_retry():
+    d = tor_fx()
+    fake = FakeClaude(
+        reply(tool_use("get_book_detail", {"book": "TOR_FX"}), stop="tool_use"),
+        reply(text(f"TOR_FX's absolute DV01 is {d['total_dv01']:,.2f}.")),
+        reply(text(f"TOR_FX's absolute DV01 is {d['abs_dv01']:,.2f}, over the limit by {d['over_by']:,.2f}.")),
+    )
+    r = ask(fake)
+    assert r.source == "claude_retry"
+    assert "absolute value written as negative" in fake.sent[2][-1]["content"]
+
+
+def test_ambiguous_question_asks_instead_of_guessing():
+    fake = FakeClaude(
+        reply(tool_use("get_job_risk", {"job_id": "test_tor"}), stop="tool_use"),
+        reply(tool_use("ask_user", {"question": "Which book do you mean?",
+                                    "options": ["TOR_RATES", "TOR_CREDIT", "TOR_FX", "TOR_MMKT"]}, id="tu_2"),
+              stop="tool_use"),
+    )
+    r = ask(fake, "Can I raise my limit for a few days?")
+    assert r.source == "clarification"
+    assert r.answer == "Which book do you mean?" and r.options == ["TOR_RATES", "TOR_CREDIT", "TOR_FX", "TOR_MMKT"]
+    assert [c.name for c in r.tool_calls] == ["get_job_risk", "ask_user"]
+
+
+def test_badly_formed_clarification_is_not_shown():
+    """A clarification with no real options falls through and Claude is told the tool failed."""
+    fake = FakeClaude(
+        reply(tool_use("ask_user", {"question": "Which?", "options": []}), stop="tool_use"),
+        reply(text("I can only help with this desk's risk and PnL.")),
+    )
+    r = ask(fake)
+    assert r.source == "claude"
+    assert fake.sent[1][-1]["content"][0]["is_error"] is True
