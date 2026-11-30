@@ -1,0 +1,164 @@
+"""Tool-use loop tests with a fake Claude: no API calls, fully deterministic."""
+from types import SimpleNamespace as NS
+
+from fastapi.testclient import TestClient
+
+from app.ask import FALLBACK, MAX_STEPS, answer_question
+from app.db import SessionLocal
+from app.main import app
+from app.tools import TOOLS, run_tool
+
+client = TestClient(app)
+
+
+def text(t):
+    return NS(type="text", text=t)
+
+
+def tool_use(name, args, id="tu_1"):
+    return NS(type="tool_use", id=id, name=name, input=args)
+
+
+def reply(*blocks, stop="end_turn"):
+    return NS(content=list(blocks), stop_reason=stop)
+
+
+class FakeClaude:
+    """Returns scripted responses in order and records what it was sent."""
+    def __init__(self, *responses):
+        self.responses, self.sent = list(responses), []
+
+    def __call__(self, **kwargs):
+        self.sent.append(kwargs["messages"][:])
+        return self.responses.pop(0)
+
+
+def ask(fake, q="Which Toronto book is over its limit?"):
+    with SessionLocal() as db:
+        return answer_question(db, q, "test_tor", create=fake)
+
+
+def tor_fx():
+    with SessionLocal() as db:
+        return run_tool(db, "get_book_detail", {"book": "TOR_FX"})
+
+
+def test_one_tool_call_then_verified_answer():
+    d = tor_fx()
+    fake = FakeClaude(
+        reply(tool_use("get_book_detail", {"book": "TOR_FX"}), stop="tool_use"),
+        reply(text(f"TOR_FX DV01 is {d['total_dv01']:,.2f}, over its {d['limit']:,} limit by {d['over_by']:,.2f}.")),
+    )
+    r = ask(fake)
+    assert r.source == "claude"
+    assert [c.name for c in r.tool_calls] == ["get_book_detail"]
+    # the tool result really went back to Claude, linked to the right tool_use id
+    result = fake.sent[1][-1]["content"][0]
+    assert result["type"] == "tool_result" and result["tool_use_id"] == "tu_1"
+
+
+def test_several_tools_in_sequence():
+    fake = FakeClaude(
+        reply(tool_use("list_jobs", {}), stop="tool_use"),
+        reply(tool_use("get_job_risk", {"job_id": "test_tor"}, id="tu_2"), stop="tool_use"),
+        reply(text("TOR_FX is the only Toronto book in breach.")),
+    )
+    r = ask(fake)
+    assert [c.name for c in r.tool_calls] == ["list_jobs", "get_job_risk"] and r.source == "claude"
+
+
+def test_unknown_tool_is_reported_back_to_claude_not_crashing():
+    fake = FakeClaude(
+        reply(tool_use("delete_trades", {}), stop="tool_use"),
+        reply(text("I can only read risk data.")),
+    )
+    r = ask(fake)
+    err = fake.sent[1][-1]["content"][0]
+    assert err["is_error"] is True and "Unknown tool" in err["content"]
+    assert r.source == "claude"
+
+
+def test_bad_arguments_are_reported_back():
+    fake = FakeClaude(
+        reply(tool_use("get_job_risk", {"job": "test_tor"}), stop="tool_use"),   # wrong argument name
+        reply(text("Sorry, I could not load that job.")),
+    )
+    ask(fake)
+    assert fake.sent[1][-1]["content"][0]["is_error"] is True
+
+
+def test_invented_figure_is_retried_then_falls_back():
+    fake = FakeClaude(
+        reply(tool_use("get_book_detail", {"book": "TOR_FX"}), stop="tool_use"),
+        reply(text("TOR_FX is 12% over its limit.")),
+        reply(text("TOR_FX is about 9,999 over.")),
+    )
+    r = ask(fake)
+    assert r.source == "fallback" and r.answer == FALLBACK
+    assert "figures that are not in the tool results" in fake.sent[2][-1]["content"]
+
+
+def test_retry_can_succeed():
+    d = tor_fx()
+    fake = FakeClaude(
+        reply(tool_use("get_book_detail", {"book": "TOR_FX"}), stop="tool_use"),
+        reply(text("TOR_FX is 12% over its limit.")),
+        reply(text(f"TOR_FX is over its limit by {d['over_by']:,.2f}.")),
+    )
+    assert ask(fake).source == "claude_retry"
+
+
+def test_numbers_inside_names_are_not_treated_as_figures():
+    fake = FakeClaude(
+        reply(tool_use("get_trade", {"trade_id": "T001"}), stop="tool_use"),
+        reply(text("T001 is a trade in the TOR_MMKT book.")),
+    )
+    assert ask(fake).source == "claude"
+
+
+def test_step_limit_stops_endless_tool_calls():
+    loops = [reply(tool_use("list_jobs", {}, id=f"tu_{i}"), stop="tool_use") for i in range(MAX_STEPS)]
+    r = ask(FakeClaude(*loops))
+    assert r.source == "fallback" and len(r.tool_calls) == MAX_STEPS
+
+
+def test_every_tool_runs_against_the_database():
+    with SessionLocal() as db:
+        assert run_tool(db, "list_jobs", {})["job_count"] == 3
+        assert len(run_tool(db, "get_job_risk", {"job_id": "test_tor"})["books"]) == 4
+        assert run_tool(db, "get_pnl_breakdown", {"job_id": "test_nyc", "driver": "carry"})["top_trades"]
+        assert run_tool(db, "get_trade", {"trade_id": "T001"})["trade_id"] == "T001"
+    assert {t["name"] for t in TOOLS} == {"list_jobs", "get_job_risk", "get_book_detail", "get_pnl_breakdown",
+                                          "get_product_summary", "get_trade"}
+
+
+def test_ask_endpoint(monkeypatch):
+    fake = FakeClaude(reply(text("I can only help with this desk's risk and PnL.")))
+    monkeypatch.setattr("app.ask._client_create", fake)
+    r = client.post("/ask", json={"question": "What's the weather?", "job_id": "test_tor"})
+    assert r.status_code == 200 and r.json()["source"] == "claude"
+    assert client.post("/ask", json={"question": "x"}).status_code == 422
+
+
+def test_product_value_change_adds_up():
+    """Start-to-end-of-day value change = sum of its drivers, and matches the dashboard's product row."""
+    with SessionLocal() as db:
+        p = run_tool(db, "get_product_summary", {"job_id": "test_tor", "product": "IR Swap"})
+    v = p["value_change_today"]
+    assert round(v["new_trades"] + v["carry"] + v["market_moves"] + v["resets"], 2) == v["total"]
+    row = next(r for r in client.get("/summary", params={"job": "test_tor"}).json()["by_product"] if r["product"] == "IR Swap")
+    assert (p["dv01_total"], v["total"]) == (row["dv01_total"], row["pnl_total"])
+
+
+def test_formatted_figures_pass_the_check():
+    """Claude may add thousands separators; the value must still match exactly."""
+    from app.ask import unverified
+    facts = [{"total": -7425.97, "resets": 0.0}]
+    assert unverified("Value fell by -7,425.97 and resets had no impact.", facts) == []
+    assert unverified("Value fell by -7,452.97.", facts) == ["-7,452.97"]      # transposed digits are caught
+
+
+def test_job_tools_return_display_name():
+    with SessionLocal() as db:
+        assert run_tool(db, "get_product_summary", {"job_id": "test_tor", "product": "Bond"})["name"]
+        assert run_tool(db, "get_job_risk", {"job_id": "test_tor"})["name"]

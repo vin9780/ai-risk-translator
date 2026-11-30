@@ -132,3 +132,15 @@ export interface JobRenameRecord {
   forced: boolean;
   at: string;
 }
+
+export interface ToolCall {
+  name: string;
+  input: Record<string, unknown>;
+}
+
+export interface AskResponse {
+  question: string;
+  answer: string;
+  tool_calls: ToolCall[];
+  source: "claude" | "claude_retry" | "fallback";
+}

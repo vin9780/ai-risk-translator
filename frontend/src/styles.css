@@ -168,3 +168,18 @@ main { max-width: 1400px; }
 .warn:disabled, .ghost:disabled { opacity: .5; cursor: default; }
 .audit { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .audit-row { display: flex; flex-direction: column; gap: 2px; }
+
+/* Ask a question (tool calling) */
+.ask { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 18px;
+  display: flex; flex-direction: column; gap: 10px; }
+.ask-bar { display: flex; align-items: center; gap: 10px; }
+.ask-icon { color: var(--accent); font-size: 16px; }
+.ask-bar input { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px;
+  color: var(--text); font: inherit; font-size: 14px; }
+.ask-bar input:focus { outline: none; border-color: var(--accent); }
+.ask-examples { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask-examples .chip { color: var(--muted); }
+.ask-examples .chip:hover { color: var(--text); }
+.ask-answer { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.ask-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.tool-chip { font-size: 11.5px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 2px 7px; color: var(--muted); }

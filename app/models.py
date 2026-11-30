@@ -211,3 +211,20 @@ class JobRenameRecord(BaseModel):
     reason: str
     forced: bool
     at: str                          # UTC timestamp, ISO 8601
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+    job_id: JobId | None = None          # the job the trader is looking at, as context
+
+
+class ToolCall(BaseModel):
+    name: str
+    input: dict
+
+
+class AskResponse(BaseModel):
+    question: str
+    answer: str
+    tool_calls: list[ToolCall] = []      # which tools Claude used, shown in the UI for transparency
+    source: Literal["claude", "claude_retry", "fallback"] = "claude"
