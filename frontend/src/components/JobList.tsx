@@ -12,7 +12,11 @@ export default function JobList({ onOpen }: { onOpen: (j: Job) => void }) {
   const [renaming, setRenaming] = useState<Job | null>(null);
 
   const load = () => getJobs().then(setJobs).catch((e) => setError(String(e)));
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 10000);      // breach badges stay current as trades arrive
+    return () => clearInterval(timer);
+  }, []);
 
   if (error) return <p className="error">Could not load jobs: {error}. Is FastAPI running on port 8000?</p>;
   if (!jobs) return <p className="muted">Loading jobs…</p>;

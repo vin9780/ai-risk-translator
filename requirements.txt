@@ -30,3 +30,4 @@ typing_extensions==4.16.0
 uvicorn==0.54.0
 SQLAlchemy==2.0.58
 psycopg[binary]==3.2.13
+confluent-kafka==2.16.2
