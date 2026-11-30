@@ -26,6 +26,9 @@ langchain-postgres>=0.0.19
 rank-bm25>=0.2.2
 fastembed>=0.9.1
 
+# MCP server (Step 8)
+mcp>=2.3
+
 # Tests
 pytest>=9.1
 httpx>=0.28
