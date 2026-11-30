@@ -11,7 +11,7 @@ from app.db import get_db
 from app.explainer import explain_pnl_with_checks, explain_product_with_checks, explain_with_checks
 from app.llm import stream_explanation
 from app.models import (
-    AskRequest, AskResponse, Book, ExplainRequest, ExplainResponse, Job, JobId, JobRenameRecord, JobRenameRequest, PnlBreakdown, PnlDriver,
+    AskRequest, AskResponse, Book, SnapshotRequest, ExplainRequest, ExplainResponse, Job, JobId, JobRenameRecord, JobRenameRequest, PnlBreakdown, PnlDriver,
     PnlExplainRequest, PnlExplainResponse, ProductBreakdown, ProductExplainRequest, ProductExplainResponse,
     RiskSummary, SummaryResponse, Trade,
 )
@@ -176,6 +176,29 @@ def explain_product(request: ProductExplainRequest, db: Session = Depends(get_db
 def ask(request: AskRequest, db: Session = Depends(get_db)):
     """Free-form question. Claude picks the tools; code runs them and checks every figure in the answer."""
     return answer_question(db, request.question.strip(), request.job_id)
+
+
+@app.get("/snapshots")
+def get_snapshots(db: Session = Depends(get_db)):
+    from app.snapshots import list_snapshots
+    return list_snapshots(db)
+
+
+@app.post("/snapshots", status_code=201)
+def take_snapshot(request: SnapshotRequest, db: Session = Depends(get_db)):
+    """Freeze live risk now, e.g. 'Start of day'. Claude can read snapshots but never create them."""
+    from app.snapshots import take
+    s = take(db, request.label.strip())
+    return {"snapshot_id": s.id, "label": s.label}
+
+
+@app.get("/compare")
+def compare_risk(job: JobId, from_snapshot: int, to_snapshot: int | None = None, db: Session = Depends(get_db)):
+    from app.snapshots import SnapshotError, compare
+    try:
+        return compare(db, job, from_snapshot, to_snapshot)
+    except SnapshotError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @app.get("/policies/search")

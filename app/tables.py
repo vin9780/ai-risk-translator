@@ -66,3 +66,23 @@ class ProcessedEventRow(Base):
     trade_id: Mapped[str] = mapped_column(String(10), index=True)
     event_type: Mapped[str] = mapped_column(String(10))
     processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SnapshotRow(Base):
+    """Risk frozen at a point in time: previous close, start of day, or on demand."""
+    __tablename__ = "snapshots"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    label: Mapped[str] = mapped_column(String(40))
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SnapshotTradeRow(Base):
+    """One trade as it was when the snapshot was taken - so changes can be explained trade by trade."""
+    __tablename__ = "snapshot_trades"
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("snapshots.id"), primary_key=True)
+    trade_id: Mapped[str] = mapped_column(String(10), primary_key=True)
+    book: Mapped[str] = mapped_column(String(30), index=True)
+    instrument: Mapped[str] = mapped_column(String(40))
+    currency: Mapped[str] = mapped_column(String(3))
+    dv01: Mapped[float] = mapped_column(Float)
+    pnl: Mapped[float] = mapped_column(Float, default=0.0)

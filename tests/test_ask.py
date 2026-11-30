@@ -129,7 +129,8 @@ def test_every_tool_runs_against_the_database():
         assert run_tool(db, "get_pnl_breakdown", {"job_id": "test_nyc", "driver": "carry"})["top_trades"]
         assert run_tool(db, "get_trade", {"trade_id": "T001"})["trade_id"] == "T001"
     assert {t["name"] for t in TOOLS} == {"list_jobs", "get_job_risk", "get_book_detail", "get_pnl_breakdown",
-                                          "get_product_summary", "search_policies", "get_trade"}
+                                          "get_product_summary", "search_policies", "list_snapshots",
+                                          "compare_risk", "what_if_rate_move", "get_trade"}
 
 
 def test_ask_endpoint(monkeypatch):
