@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app import repository as repo
 from app.models import Book, RiskSummary, Trade
-from app.risk_data import largest_risk
+from app.risk_data import WARNINGS, largest_risk, warning_status
 
 
 class BookSelectionError(ValueError):
@@ -18,6 +18,8 @@ def build_risk_summary(db: Session, book: Book) -> RiskSummary:
         book=book,
         total_dv01=total,
         abs_dv01=abs(total),
+        warning_level=WARNINGS[book],
+        warning_status=warning_status(abs(total), book),
         trade_count=len(trades),
         largest_trade=largest_risk(trades) if trades else None,
         limit=limit,

@@ -1,6 +1,7 @@
 """Free-form questions: Claude decides which tools to call, code runs them, code checks the final answer."""
 import json
 import logging
+import os
 import re
 from collections.abc import Callable
 
@@ -8,12 +9,14 @@ import anthropic
 from sqlalchemy.orm import Session
 
 from app.models import AskResponse, PolicySource, ToolCall
+from app.routing import request_params, route_question
 from app.tools import ASK_USER_TOOL, TOOLS, ToolError, run_tool
 from app.validation import NUMBER, find_unverified_values, normalize, wording_issues
 
 log = logging.getLogger("ask")
 
 MODEL = "claude-haiku-5-5"
+USE_PROMPT_CACHE = os.getenv("PROMPT_CACHE", "1") != "0"   # evals flip this to measure the saving
 MAX_STEPS = 8          # Claude calls per question, so a confused model can never loop forever
 
 SYSTEM_PROMPT = """You are a risk assistant for a trading desk. You answer questions about DV01 risk, limits and PnL.
@@ -36,6 +39,7 @@ Rules:
   the books and trades that moved most (and the policy if a new breach appeared). Explain the change by
   its parts - new trades, matured trades, moves on existing trades - using the figures the tools give,
   and include every part that is not zero. Describe limit status only with the limit_status field.
+- Describe warning levels only with the warning_status field; never compare DV01 to a warning level yourself.
 - What-if figures are estimates: say so, and mention they ignore convexity.
 - Never repeat figures or percentages the user wrote. If the user states or asks you to confirm a figure,
   report the figure from the tools instead and say whether the stated one matches - without repeating it.
@@ -45,18 +49,29 @@ Rules:
   stated or clear from context (for example "my book", "my limit", "this trade"), look up the valid choices
   and call ask_user. A general question about the rules that doesn't depend on a specific book should be
   answered directly.
+- Write for a non-specialist manager. Start with a one-sentence direct answer (and never start with "Yes"
+  or "No" unless the rest agrees). Explain a term like DV01 or headroom in a few words the first time.
+  Use short sentences; use a bullet list only for three or more items; don't repeat the same figure.
 - Keep answers short: 2-5 plain-English sentences."""
 
-CITATION = re.compile(r"\[([A-Z]{2,5}-\d+(?:\.\d+)?)\]")
+SECTION_ID = r"[A-Z]{2,5}-\d+(?:\.\d+)?"
+# One or more IDs in a bracket: [ESC-2.1] or [LIM-2.3, LIM-2.2]. (The eval caught the multi-ID form slipping past.)
+CITATION_GROUP = re.compile(rf"\[\s*({SECTION_ID}(?:\s*[,;]\s*{SECTION_ID})*)\s*\]")
+
+
+def citations(text: str) -> list[str]:
+    return [sid for group in CITATION_GROUP.findall(text) for sid in re.findall(SECTION_ID, group)]
 
 FALLBACK = ("I couldn't give an answer I could verify against the risk data. "
             "Please try asking about a specific job, book or trade.")
 
 
 def answer_question(db: Session, question: str, job_id: str | None = None,
-                    create: Callable | None = None) -> AskResponse:
+                    create: Callable | None = None, trace: list | None = None) -> AskResponse:
+    """trace: if a list is passed (evals), every tool result is appended to it."""
     create = create or _client_create
-    system = SYSTEM_PROMPT + (f"\nThe trader is currently looking at job_id {job_id}." if job_id else "")
+    route = route_question(question)
+    system, tools = _cacheable_prefix(job_id)
     messages: list[dict] = [{"role": "user", "content": question}]
     calls: list[ToolCall] = []
     facts: list = []              # every tool result, used to check the final answer
@@ -64,8 +79,7 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
 
     for step in range(MAX_STEPS):
         try:
-            response = create(model=MODEL, max_tokens=800, system=system, tools=TOOLS + [ASK_USER_TOOL],
-                              messages=messages, thinking={"type": "disabled"})
+            response = create(system=system, tools=tools, messages=messages, **request_params(route, 800))
         except anthropic.APIError as e:
             log.error("ask step=%d Claude API error: %s", step, e)
             break
@@ -88,6 +102,8 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
                 try:
                     output = run_tool(db, block.name, block.input)
                     facts.append(output)
+                    if trace is not None:
+                        trace.append({"tool": block.name, "input": block.input, "output": output})
                     results.append({"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(output)})
                 except (ToolError, TypeError) as e:          # bad name or arguments: tell Claude, let it fix it
                     log.warning("ask tool=%s error: %s", block.name, e)
@@ -116,13 +132,27 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
     return AskResponse(question=question, answer=FALLBACK, tool_calls=calls, source="fallback")
 
 
+def _cacheable_prefix(job_id: str | None) -> tuple[list[dict], list[dict]]:
+    """Tools + system prompt are identical on every call (about 6K tokens), so they're marked for prompt
+    caching: later calls read them from cache at a tenth of the input price. The per-request part (which
+    job the trader is viewing) goes AFTER the cached block so it doesn't break the cache."""
+    tools = [dict(t) for t in TOOLS + [ASK_USER_TOOL]]
+    system = [{"type": "text", "text": SYSTEM_PROMPT}]
+    if USE_PROMPT_CACHE:
+        system[0]["cache_control"] = {"type": "ephemeral"}      # caches everything up to here: tools + system
+    if job_id:
+        system.append({"type": "text", "text": f"The trader is currently looking at job_id {job_id}."})
+    return system, tools
+
+
 def unverified(text: str, facts: list) -> list[str]:
     """Numbers and policy citations in the answer that no tool returned. Names like '3M T-Bill' or 'TOR_FX'
     are removed first so the digits inside them are not mistaken for figures."""
     numbers, strings = set(), set()
     _collect(facts, numbers, strings)
     known_sections = {sec["section_id"] for sec in _sections(facts)}
-    bad = [f"[{c}]" for c in CITATION.findall(text) if c not in known_sections] + wording_issues(text)
+    bad = [f"[{c}]" for c in citations(text) if c not in known_sections] + wording_issues(text)
+    text = CITATION_GROUP.sub(" ", text)          # IDs are checked above; their digits aren't figures
     for s in sorted(strings, key=len, reverse=True):
         text = text.replace(s, " ")
     # numbers written inside policy text ("within 15 minutes", "limit of 5,000") count as tool facts too
@@ -138,7 +168,7 @@ def cited(text: str, facts: list) -> list[PolicySource]:
     """The policy sections the answer actually cites, in the order first cited."""
     by_id = {sec["section_id"]: sec for sec in _sections(facts)}
     out, seen = [], set()
-    for c in CITATION.findall(text):
+    for c in citations(text):
         if c in by_id and c not in seen:
             seen.add(c)
             out.append(PolicySource(section_id=c, document=by_id[c]["document"], heading=by_id[c]["heading"]))
@@ -166,5 +196,11 @@ def _collect(value, numbers: set, strings: set) -> None:
 
 
 def _client_create(**kwargs):
+    import time
+
+    from app import audit
     from app.llm import client
-    return client.messages.create(**kwargs)
+    start = time.perf_counter()
+    response = client.messages.create(**kwargs)
+    audit.record_call(kwargs["model"], response, int((time.perf_counter() - start) * 1000))
+    return response

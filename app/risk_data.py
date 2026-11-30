@@ -39,6 +39,18 @@ PRODUCTS = ["IR Swap", "Bond", "CDS", "FX Forward", "FX Swap", "Money Market"]
 
 TYPE_LIMITS = {"RATES": 10_000, "CREDIT": 5_000, "FX": 8_000, "MMKT": 3_000}
 LIMITS = {b: TYPE_LIMITS[book_type(b)] for b in BOOKS}
+# Warning levels from policy LIM-2.3, calculated by code so the model never compares numbers itself.
+TYPE_WARNINGS = {"RATES": 9_000, "CREDIT": 4_500, "FX": 7_200, "MMKT": 2_700}
+WARNINGS = {b: TYPE_WARNINGS[book_type(b)] for b in BOOKS}
+
+
+def warning_status(abs_dv01: float, book: str) -> str:
+    warning, limit = WARNINGS[book], LIMITS[book]
+    if abs_dv01 > limit:
+        return "over limit (in breach)"
+    if abs_dv01 > warning:
+        return "above warning level, below limit"
+    return "below warning level"
 # Typical trade size per book type, so credit and money-market books are not constantly in breach.
 DV01_SCALE = {"RATES": 1.0, "CREDIT": 0.5, "FX": 1.0, "MMKT": 0.3}
 

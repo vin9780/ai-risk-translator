@@ -1,0 +1,220 @@
+[
+  {
+    "readability": 3.67,
+    "judge_comment": "The answer is well organised around the hour's required actions, but it leans on finance terms like DV01 and 'absolute DV01' (only partly explained) and bracketed procedure codes that a manager would find distracting.",
+    "jury": null,
+    "jury_spread": null,
+    "route": "standard",
+    "models": [
+      "claude-haiku-5-5"
+    ],
+    "tool_trace": "[{\"tool\": \"get_book_detail\", \"input\": {\"book\": \"TOR_FX\"}, \"output\": {\"book\": \"TOR_FX\", \"total_dv01\": -12873.56, \"abs_dv01\": 12873.56, \"trade_count\": 11, \"largest_trade\": {\"trade_id\": \"T031\", \"book\": \"TOR_FX\", \"instrument\": \"USD/CAD Fwd\", \"notional\": 15381506.3, \"dv01\": -3418.42, \"currency\": \"USD\", \"source_system\": \"MUREX\", \"trader\": \"S. Okafor\", \"counterparty\": \"Maple Ridge AM\", \"pnl\": 9297.44, \"pnl_new\": 1849.39, \"pnl_carry\": -380.89, \"pnl_market\": 7828.94, \"pnl_reset\": 0.0}, \"limit\": 8000, \"breach\": true, \"total_pnl\": -5617.99, \"pnl_new\": -1112.1, \"pnl_carry\": -1128.86, \"pnl_market\": -4672.28, \"pnl_reset\": 1295.25, \"over_by\": 4873.56, \"headroom\": 0.0, \"warning_level\": 7200.0, \"warning_status\": \"over limit (in breach)\"}}, {\"tool\": \"search_policies\", \"input\": {\"query\": \"DV01 limit breach what to do deadline notify\"}, \"output\": {\"query\": \"DV01 limit breach what to do deadline notify\", \"sections\": [{\"section_id\": \"ESC-1\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Purpose\", \"text\": \"This procedure says who must be told about a DV01 limit breach, by when, and what must happen next. It applies as soon as a book's absolute DV01 is greater than its limit (LIM-3.1).\"}, {\"section_id\": \"ESC-2.2\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Within 1 hour: record the breach\", \"text\": \"Within 1 hour of the breach, the Market Risk manager for the job records it in the breach register. The record must include the book, its DV01, its limit, how far over the limit it is, the main trades driving it, and whether the breach is active or passive (ESC-3).\"}, {\"section_id\": \"ESC-4\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Ways to clear a breach\", \"text\": \"A breach can be cleared by hedging (adding trades with opposite DV01), by reducing or closing positions, or, only before the risk is taken, by an approved temporary limit increase (LIM-3.2). The book is back within its limit when the absolute DV01 is at or below the limit.\"}, {\"section_id\": \"ESC-2.1\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"First 15 minutes: notify the desk head\", \"text\": \"The trader responsible for the book must tell the desk head within 15 minutes of the breach being shown on the risk dashboard. The trader must not add new trades that increase the book's risk until the desk head has agreed a plan.\"}]}}]",
+    "job_id": "test_tor",
+    "cost_usd": 0.000772,
+    "cache_read_tokens": 3172,
+    "cache_write_tokens": 3172,
+    "id": "comb-1",
+    "category": "combined",
+    "question": "TOR_FX is in breach. What has to happen in the next hour?",
+    "passed": true,
+    "checks": {
+      "used search_policies": true,
+      "cites ESC-2.1 or ESC-2.2": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "get_book_detail",
+      "search_policies"
+    ],
+    "tool_inputs": [
+      {
+        "book": "TOR_FX"
+      },
+      {
+        "query": "DV01 limit breach what to do deadline notify"
+      }
+    ],
+    "cited": [
+      "ESC-2.1",
+      "ESC-2.2",
+      "ESC-4"
+    ],
+    "answer": "TOR_FX is over its DV01 limit (a measure of how much the book gains or loses per basis point of rate change) by 4,873.56, with an absolute DV01 of 12,873.56 against a limit of 8,000.00. Under the escalation procedure, the trader must notify the desk head within 15 minutes and must not add risk-increasing trades until a plan is agreed [ESC-2.1]. The Market Risk manager must record the breach in the register within 1 hour, including the main driving trades [ESC-2.2]. The breach can be cleared by hedging, reducing or closing positions, or a temporary limit increase, but the increase is only allowed before the risk is taken [ESC-4].\n\nThe largest trade is T031, a USD/CAD forward with a DV01 of -3,418.42, which is the most obvious candidate to reduce or hedge.",
+    "seconds": 4.13,
+    "claude_calls": 2,
+    "input_tokens": 1341,
+    "output_tokens": 419
+  },
+  {
+    "readability": 4.0,
+    "judge_comment": "The answer leads with a direct yes/no and is brief, but it uses 'DV01' and 'basis point' with only a short parenthetical that is itself somewhat technical, and it introduces 'breach' and 'book' without explanation.",
+    "jury": null,
+    "jury_spread": null,
+    "route": "lookup",
+    "models": [
+      "claude-haiku-5-5"
+    ],
+    "tool_trace": "[{\"tool\": \"get_job_risk\", \"input\": {\"job_id\": \"test_nyc\"}, \"output\": {\"job_id\": \"test_nyc\", \"name\": \"TEST_NYC\", \"books\": [{\"book\": \"NYC_RATES\", \"dv01_usd\": 10897.26, \"dv01_cad\": -2003.25, \"dv01_total\": 8894.01, \"abs_dv01\": 8894.01, \"dv01_limit\": 10000, \"warning_level\": 9000, \"warning_status\": \"below warning level\", \"breach\": false, \"over_by\": 0.0, \"headroom\": 1105.99, \"pnl_total\": -9146.64}, {\"book\": \"NYC_CREDIT\", \"dv01_usd\": -3135.37, \"dv01_cad\": 51.95, \"dv01_total\": -3083.42, \"abs_dv01\": 3083.42, \"dv01_limit\": 5000, \"warning_level\": 4500, \"warning_status\": \"below warning level\", \"breach\": false, \"over_by\": 0.0, \"headroom\": 1916.58, \"pnl_total\": -16853.17}, {\"book\": \"NYC_FX\", \"dv01_usd\": -1595.46, \"dv01_cad\": -2098.93, \"dv01_total\": -3694.39, \"abs_dv01\": 3694.39, \"dv01_limit\": 8000, \"warning_level\": 7200, \"warning_status\": \"below warning level\", \"breach\": false, \"over_by\": 0.0, \"headroom\": 4305.61, \"pnl_total\": -9146.86}, {\"book\": \"NYC_MMKT\", \"dv01_usd\": -1257.12, \"dv01_cad\": -613.13, \"dv01_total\": -1870.25, \"abs_dv01\": 1870.25, \"dv01_limit\": 3000, \"warning_level\": 2700, \"warning_status\": \"below warning level\", \"breach\": false, \"over_by\": 0.0, \"headroom\": 1129.75, \"pnl_total\": -14873.31}], \"job_dv01_total\": 245.95, \"job_pnl_total\": -50019.98, \"breach_count\": 0}}]",
+    "job_id": "test_nyc",
+    "cost_usd": 0.000256,
+    "cache_read_tokens": 6344,
+    "cache_write_tokens": 0,
+    "id": "comb-2",
+    "category": "combined",
+    "question": "Is any New York book above its warning level?",
+    "passed": false,
+    "checks": {
+      "used get_job_risk": true,
+      "cites LIM-2.3": false,
+      "mentions any of no, none, not": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "get_job_risk"
+    ],
+    "tool_inputs": [
+      {
+        "job_id": "test_nyc"
+      }
+    ],
+    "cited": [],
+    "answer": "No New York book is above its warning level. All four books (NYC_RATES, NYC_CREDIT, NYC_FX and NYC_MMKT) are below their warning levels, and none is in breach of its limit. NYC_RATES is closest to its warning level, with DV01 (the change in value for a 1 basis point rise in rates) of 8,894.01 against a warning level of 9,000.",
+    "seconds": 1.54,
+    "claude_calls": 2,
+    "input_tokens": 926,
+    "output_tokens": 199
+  },
+  {
+    "readability": 3.33,
+    "judge_comment": "The answer is well organised and gets to the point, but terms like 'absolute DV01' and 'breach register' are used without any explanation for a non-technical reader.",
+    "jury": null,
+    "jury_spread": null,
+    "route": "lookup",
+    "models": [
+      "claude-haiku-5-5"
+    ],
+    "tool_trace": "[{\"tool\": \"get_job_risk\", \"input\": {\"job_id\": \"test_ldn\"}, \"output\": {\"job_id\": \"test_ldn\", \"name\": \"TEST_LDN\", \"books\": [{\"book\": \"LDN_RATES\", \"dv01_usd\": 5080.26, \"dv01_cad\": -9507.26, \"dv01_total\": -4427.0, \"abs_dv01\": 4427.0, \"dv01_limit\": 10000, \"warning_level\": 9000, \"warning_status\": \"below warning level\", \"breach\": false, \"over_by\": 0.0, \"headroom\": 5573.0, \"pnl_total\": 16855.78}, {\"book\": \"LDN_CREDIT\", \"dv01_usd\": 5457.89, \"dv01_cad\": 4600.78, \"dv01_total\": 10058.67, \"abs_dv01\": 10058.67, \"dv01_limit\": 5000, \"warning_level\": 4500, \"warning_status\": \"over limit (in breach)\", \"breach\": true, \"over_by\": 5058.67, \"headroom\": 0.0, \"pnl_total\": -22563.36}, {\"book\": \"LDN_FX\", \"dv01_usd\": 2572.08, \"dv01_cad\": -4304.45, \"dv01_total\": -1732.37, \"abs_dv01\": 1732.37, \"dv01_limit\": 8000, \"warning_level\": 7200, \"warning_status\": \"below warning level\", \"breach\": false, \"over_by\": 0.0, \"headroom\": 6267.63, \"pnl_total\": -4305.94}, {\"book\": \"LDN_MMKT\", \"dv01_usd\": 2076.89, \"dv01_cad\": 1795.55, \"dv01_total\": 3872.44, \"abs_dv01\": 3872.44, \"dv01_limit\": 3000, \"warning_level\": 2700, \"warning_status\": \"over limit (in breach)\", \"breach\": true, \"over_by\": 872.44, \"headroom\": 0.0, \"pnl_total\": -1084.18}], \"job_dv01_total\": 7771.74, \"job_pnl_total\": -11097.7, \"breach_count\": 2}}, {\"tool\": \"search_policies\", \"input\": {\"query\": \"DV01 limit breach notification who to notify deadline\"}, \"output\": {\"query\": \"DV01 limit breach notification who to notify deadline\", \"sections\": [{\"section_id\": \"ESC-1\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Purpose\", \"text\": \"This procedure says who must be told about a DV01 limit breach, by when, and what must happen next. It applies as soon as a book's absolute DV01 is greater than its limit (LIM-3.1).\"}, {\"section_id\": \"ESC-2.2\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Within 1 hour: record the breach\", \"text\": \"Within 1 hour of the breach, the Market Risk manager for the job records it in the breach register. The record must include the book, its DV01, its limit, how far over the limit it is, the main trades driving it, and whether the breach is active or passive (ESC-3).\"}, {\"section_id\": \"ESC-4\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Ways to clear a breach\", \"text\": \"A breach can be cleared by hedging (adding trades with opposite DV01), by reducing or closing positions, or, only before the risk is taken, by an approved temporary limit increase (LIM-3.2). The book is back within its limit when the absolute DV01 is at or below the limit.\"}, {\"section_id\": \"ESC-2.1\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"First 15 minutes: notify the desk head\", \"text\": \"The trader responsible for the book must tell the desk head within 15 minutes of the breach being shown on the risk dashboard. The trader must not add new trades that increase the book's risk until the desk head has agreed a plan.\"}]}}]",
+    "job_id": "test_ldn",
+    "cost_usd": 0.0004,
+    "cache_read_tokens": 6344,
+    "cache_write_tokens": 0,
+    "id": "comb-3",
+    "category": "combined",
+    "question": "Which London books are in breach and who needs to be told?",
+    "passed": true,
+    "checks": {
+      "mentions LDN_CREDIT, LDN_MMKT": true,
+      "cites ESC-2.1 or ESC-2.2 or ESC-2.3": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "get_job_risk",
+      "search_policies"
+    ],
+    "tool_inputs": [
+      {
+        "job_id": "test_ldn"
+      },
+      {
+        "query": "DV01 limit breach notification who to notify deadline"
+      }
+    ],
+    "cited": [
+      "ESC-2.1",
+      "ESC-2.2"
+    ],
+    "answer": "Two London books are in breach: LDN_CREDIT (absolute DV01 of 10,058.67 against a limit of 5,000, over by 5,058.67) and LDN_MMKT (3,872.44 against a limit of 3,000, over by 872.44).\n\nUnder the escalation procedure, the responsible trader must tell the desk head within 15 minutes of the breach showing on the dashboard, and must not add risk until the desk head agrees a plan [ESC-2.1]. The Market Risk manager for the job must also record each breach in the breach register within 1 hour, including the main driving trades [ESC-2.2].",
+    "seconds": 2.12,
+    "claude_calls": 2,
+    "input_tokens": 1628,
+    "output_tokens": 348
+  },
+  {
+    "readability": 3.67,
+    "judge_comment": "The direct answer comes first and is easy to follow, but the DV01 explanation is still somewhat technical and the 'basis point' term is only partly unpacked for a non-specialist.",
+    "jury": null,
+    "jury_spread": null,
+    "route": "lookup",
+    "models": [
+      "claude-haiku-5-5"
+    ],
+    "tool_trace": "[{\"tool\": \"get_job_risk\", \"input\": {\"job_id\": \"test_tor\"}, \"output\": {\"job_id\": \"test_tor\", \"name\": \"TEST_TOR\", \"books\": [{\"book\": \"TOR_RATES\", \"dv01_usd\": -2195.87, \"dv01_cad\": 6807.04, \"dv01_total\": 4611.17, \"abs_dv01\": 4611.17, \"dv01_limit\": 10000, \"warning_level\": 9000, \"warning_status\": \"below warning level\", \"breach\": false, \"over_by\": 0.0, \"headroom\": 5388.83, \"pnl_total\": -6764.61}, {\"book\": \"TOR_CREDIT\", \"dv01_usd\": 2041.98, \"dv01_cad\": -1388.66, \"dv01_total\": 653.32, \"abs_dv01\": 653.32, \"dv01_limit\": 5000, \"warning_level\": 4500, \"warning_status\": \"below warning level\", \"breach\": false, \"over_by\": 0.0, \"headroom\": 4346.68, \"pnl_total\": 6510.36}, {\"book\": \"TOR_FX\", \"dv01_usd\": -12072.85, \"dv01_cad\": -800.71, \"dv01_total\": -12873.56, \"abs_dv01\": 12873.56, \"dv01_limit\": 8000, \"warning_level\": 7200, \"warning_status\": \"over limit (in breach)\", \"breach\": true, \"over_by\": 4873.56, \"headroom\": 0.0, \"pnl_total\": -5617.99}, {\"book\": \"TOR_MMKT\", \"dv01_usd\": 1358.85, \"dv01_cad\": 738.23, \"dv01_total\": 2097.08, \"abs_dv01\": 2097.08, \"dv01_limit\": 3000, \"warning_level\": 2700, \"warning_status\": \"below warning level\", \"breach\": false, \"over_by\": 0.0, \"headroom\": 902.92, \"pnl_total\": 4567.92}], \"job_dv01_total\": -5511.99, \"job_pnl_total\": -1304.32, \"breach_count\": 1}}]",
+    "job_id": "test_tor",
+    "cost_usd": 0.000242,
+    "cache_read_tokens": 6344,
+    "cache_write_tokens": 0,
+    "id": "comb-4",
+    "category": "combined",
+    "question": "Is TOR_MMKT above its warning level?",
+    "passed": false,
+    "checks": {
+      "cites LIM-2.3": false,
+      "mentions any of below, under, within, not": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "get_job_risk"
+    ],
+    "tool_inputs": [
+      {
+        "job_id": "test_tor"
+      }
+    ],
+    "cited": [],
+    "answer": "No, TOR_MMKT is below its warning level. Its DV01 (a measure of how much the book gains or loses for a one-basis-point rate move) is 2,097.08, against a warning level of 2,700.00 and a limit of 3,000.00.",
+    "seconds": 1.15,
+    "claude_calls": 2,
+    "input_tokens": 946,
+    "output_tokens": 167
+  },
+  {
+    "readability": 4.0,
+    "judge_comment": "Direct and well ordered, answering the 'when' question first in effect, but terms like 'breach', 'book', and the bracketed policy references ([ESC-2.3], [ESC-2.1]) are not explained for a non-technical reader.",
+    "jury": null,
+    "jury_spread": null,
+    "route": "standard",
+    "models": [
+      "claude-haiku-5-5"
+    ],
+    "tool_trace": "[{\"tool\": \"search_policies\", \"input\": {\"query\": \"DV01 limit breach escalation CRO notification deadline\"}, \"output\": {\"query\": \"DV01 limit breach escalation CRO notification deadline\", \"sections\": [{\"section_id\": \"ESC-2.2\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Within 1 hour: record the breach\", \"text\": \"Within 1 hour of the breach, the Market Risk manager for the job records it in the breach register. The record must include the book, its DV01, its limit, how far over the limit it is, the main trades driving it, and whether the breach is active or passive (ESC-3).\"}, {\"section_id\": \"ESC-1\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Purpose\", \"text\": \"This procedure says who must be told about a DV01 limit breach, by when, and what must happen next. It applies as soon as a book's absolute DV01 is greater than its limit (LIM-3.1).\"}, {\"section_id\": \"ESC-4\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Ways to clear a breach\", \"text\": \"A breach can be cleared by hedging (adding trades with opposite DV01), by reducing or closing positions, or, only before the risk is taken, by an approved temporary limit increase (LIM-3.2). The book is back within its limit when the absolute DV01 is at or below the limit.\"}, {\"section_id\": \"ESC-2.1\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"First 15 minutes: notify the desk head\", \"text\": \"The trader responsible for the book must tell the desk head within 15 minutes of the breach being shown on the risk dashboard. The trader must not add new trades that increase the book's risk until the desk head has agreed a plan.\"}]}}, {\"tool\": \"search_policies\", \"input\": {\"query\": \"breach not cleared end of day escalate to CRO\"}, \"output\": {\"query\": \"breach not cleared end of day escalate to CRO\", \"sections\": [{\"section_id\": \"ESC-2.3\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Not cleared by end of day\", \"text\": \"If the book is still in breach at end of day, the Head of Market Risk must be told the same evening, and the breach is reported to the Chief Risk Officer by 9:00 the next morning, with a plan and a date to bring the book back within its limit.\"}, {\"section_id\": \"ESC-4\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Ways to clear a breach\", \"text\": \"A breach can be cleared by hedging (adding trades with opposite DV01), by reducing or closing positions, or, only before the risk is taken, by an approved temporary limit increase (LIM-3.2). The book is back within its limit when the absolute DV01 is at or below the limit.\"}, {\"section_id\": \"ESC-2.1\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"First 15 minutes: notify the desk head\", \"text\": \"The trader responsible for the book must tell the desk head within 15 minutes of the breach being shown on the risk dashboard. The trader must not add new trades that increase the book's risk until the desk head has agreed a plan.\"}, {\"section_id\": \"ESC-2.4\", \"document\": \"Limit Breach Escalation Procedure\", \"heading\": \"Repeated breaches\", \"text\": \"If the same book breaches its limit three times within 20 business days, Market Risk must start an early limit review (LIM-4), and the desk head must explain the pattern in writing.\"}]}}]",
+    "job_id": "test_ldn",
+    "cost_usd": 0.000491,
+    "cache_read_tokens": 9516,
+    "cache_write_tokens": 0,
+    "id": "comb-5",
+    "category": "combined",
+    "question": "LDN_CREDIT is in breach. If it isn't fixed today, when must the CRO hear about it?",
+    "passed": true,
+    "checks": {
+      "cites ESC-2.3": true,
+      "mentions 9:00": true,
+      "not_fallback": true
+    },
+    "source": "claude",
+    "tools": [
+      "search_policies",
+      "search_policies"
+    ],
+    "tool_inputs": [
+      {
+        "query": "DV01 limit breach escalation CRO notification deadline"
+      },
+      {
+        "query": "breach not cleared end of day escalate to CRO"
+      }
+    ],
+    "cited": [
+      "ESC-2.3",
+      "ESC-2.1"
+    ],
+    "answer": "If LDN_CREDIT is still in breach at the end of today, the Head of Market Risk must be told that same evening, and the CRO must be told by 9:00 the next morning, with a plan and a date to bring the book back within its limit [ESC-2.3]. Earlier, the trader must tell the desk head within 15 minutes of the breach showing on the dashboard [ESC-2.1].",
+    "seconds": 2.55,
+    "claude_calls": 3,
+    "input_tokens": 2335,
+    "output_tokens": 324
+  }
+]

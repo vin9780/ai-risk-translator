@@ -109,8 +109,20 @@ export interface PnlBreakdown {
   trades: Trade[];
 }
 
+/** Per-request cost tracking from the backend's audit log. */
+export interface Usage {
+  request_id: string;
+  claude_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cost_usd: number;
+  latency_ms: number;
+}
+
 /** Shape shared by every AI explanation (risk or PnL). */
 export interface AiAnswer {
+  usage?: Usage | null;
   explanation: string;
   key_drivers: string[];
   source: "claude" | "claude_retry" | "fallback";
@@ -150,5 +162,6 @@ export interface AskResponse {
   sources: PolicySource[];
   tool_calls: ToolCall[];
   options: string[];
+  usage?: Usage | null;
   source: "claude" | "claude_retry" | "fallback" | "clarification";
 }

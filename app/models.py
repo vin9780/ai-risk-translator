@@ -11,6 +11,19 @@ Book = Literal[
 JobId = Literal["test_tor", "test_nyc", "test_ldn"]
 
 
+class Usage(BaseModel):
+    """Per-request cost tracking, returned with every AI answer."""
+    request_id: str
+    claude_calls: int
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    cost_usd: float
+    latency_ms: int
+    models: list[str] = []
+
+
 class Trade(BaseModel):
     trade_id: str = Field(pattern=r"^T\d{3}$")
     book: Book
@@ -41,7 +54,9 @@ class RiskSummary(BaseModel):
     pnl_market: float = 0.0
     pnl_reset: float = 0.0
     over_by: float = 0.0     # how far over the limit (0 if within) - calculated by code
-    headroom: float = 0.0    # room left before the limit (0 if breached) - calculated by code    
+    headroom: float = 0.0    # room left before the limit (0 if breached) - calculated by code
+    warning_level: float = 0.0
+    warning_status: str = ""  # below warning level / above warning level, below limit / over limit    
 
 class ExplainRequest(BaseModel):
     book: Book
@@ -58,6 +73,7 @@ class ExplainResponse(BaseModel):
     explanation: str
     key_drivers: list[str] = []
     source: Literal["claude", "claude_retry", "fallback"] = "claude"    
+    usage: Usage | None = None
 
 
 class SummaryRow(BaseModel):
@@ -171,6 +187,7 @@ class PnlExplainResponse(BaseModel):
     explanation: str
     key_drivers: list[str] = []
     source: Literal["claude", "claude_retry", "fallback"] = "claude"
+    usage: Usage | None = None
 
 
 class ProductContext(BaseModel):
@@ -196,6 +213,7 @@ class ProductExplainResponse(BaseModel):
     explanation: str
     key_drivers: list[str] = []
     source: Literal["claude", "claude_retry", "fallback"] = "claude"
+    usage: Usage | None = None
 
 
 class JobRenameRequest(BaseModel):
@@ -236,6 +254,7 @@ class AskResponse(BaseModel):
     sources: list[PolicySource] = []     # policy sections the answer cites
     tool_calls: list[ToolCall] = []      # which tools Claude used, shown in the UI for transparency
     options: list[str] = []              # set when Claude asks a clarifying question instead of answering
+    usage: Usage | None = None
     source: Literal["claude", "claude_retry", "fallback", "clarification"] = "claude"
 
 

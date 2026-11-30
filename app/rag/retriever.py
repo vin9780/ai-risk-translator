@@ -1,6 +1,7 @@
 """Hybrid search: BM25 (exact words, codes like 'ESC-2.1' or 'MMKT') + vectors (meaning, paraphrases),
 merged with Reciprocal Rank Fusion by LangChain's EnsembleRetriever."""
 import logging
+import os
 import re
 from functools import lru_cache
 
@@ -11,6 +12,9 @@ from langchain_core.retrievers import BaseRetriever
 from app.rag.documents import load_chunks
 
 TOP_K = 4
+CANDIDATES = 10                                     # hybrid search gathers this many, the reranker picks TOP_K
+RERANK_MODEL = os.getenv("RERANK_MODEL", "Xenova/ms-marco-MiniLM-L-6-v2")
+USE_RERANK = os.getenv("RERANK", "1") != "0"
 log = logging.getLogger("rag")
 
 STOPWORDS = set("a an the is are was were be to of in on for and or what who whom how when do does did i my me "
@@ -39,25 +43,40 @@ def build_retriever(vector_retriever: BaseRetriever | None = None, k: int = TOP_
 
 @lru_cache
 def default_retriever() -> EnsembleRetriever:
-    return build_retriever()
+    return build_retriever(k=CANDIDATES if USE_RERANK else TOP_K)
 
 
-def search(query: str, k: int = TOP_K, retriever: BaseRetriever | None = None) -> list[dict]:
-    """Top sections for a query, one hit per section, best first."""
+@lru_cache
+def reranker():
+    """Cross-encoder: reads the query and a section TOGETHER and scores relevance - slower than embeddings
+    (which encode them separately) but more accurate, so it's used only on the few candidates."""
+    from fastembed.rerank.cross_encoder import TextCrossEncoder
+    return TextCrossEncoder(RERANK_MODEL)
+
+
+def search(query: str, k: int = TOP_K, retriever: BaseRetriever | None = None,
+           rerank: bool | None = None, scorer=None) -> list[dict]:
+    """Top sections for a query, one hit per section, best first: hybrid search, then (optionally) reranking."""
+    rerank = USE_RERANK if rerank is None else rerank
     try:
         docs = (retriever or default_retriever()).invoke(query)
     except Exception as e:
         # Vector side unavailable (database down, not ingested yet): degrade to keyword search only.
         log.error("hybrid search failed, using BM25 only: %s", e)
-        docs = make_bm25(list(load_chunks()), k * 2).invoke(query)
-    hits, seen = [], set()
+        docs = make_bm25(list(load_chunks()), CANDIDATES).invoke(query)
+
+    unique, seen = [], set()
     for d in docs:
-        sid = d.metadata["section_id"]
-        if sid in seen:
-            continue
-        seen.add(sid)
-        hits.append({"section_id": sid, "document": d.metadata["document"], "heading": d.metadata["heading"],
-                     "text": d.page_content.split("\n", 1)[-1]})
-        if len(hits) == k:
-            break
-    return hits
+        if d.metadata["section_id"] not in seen:
+            seen.add(d.metadata["section_id"])
+            unique.append(d)
+
+    if rerank and len(unique) > 1:
+        try:
+            scores = list((scorer or reranker()).rerank(query, [d.page_content for d in unique]))
+            unique = [d for _, d in sorted(zip(scores, unique), key=lambda p: p[0], reverse=True)]
+        except Exception as e:                       # model missing / failed to load: keep hybrid order
+            log.error("reranker unavailable, using hybrid order: %s", e)
+
+    return [{"section_id": d.metadata["section_id"], "document": d.metadata["document"],
+             "heading": d.metadata["heading"], "text": d.page_content.split("\n", 1)[-1]} for d in unique[:k]]

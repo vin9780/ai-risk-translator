@@ -5,7 +5,7 @@ from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app import repository as repo
-from app import services
+from app import audit, services
 from app.ask import answer_question
 from app.db import get_db
 from app.explainer import explain_pnl_with_checks, explain_product_with_checks, explain_with_checks
@@ -13,7 +13,7 @@ from app.llm import stream_explanation
 from app.models import (
     AskRequest, AskResponse, Book, SnapshotRequest, ExplainRequest, ExplainResponse, Job, JobId, JobRenameRecord, JobRenameRequest, PnlBreakdown, PnlDriver,
     PnlExplainRequest, PnlExplainResponse, ProductBreakdown, ProductExplainRequest, ProductExplainResponse,
-    RiskSummary, SummaryResponse, Trade,
+    RiskSummary, SummaryResponse, Trade, Usage,
 )
 from app.risk_data import (
     PRODUCTS, largest_risk, pnl_breakdown, pnl_context, pnl_explain,
@@ -29,6 +29,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="AI Risk Translator", lifespan=lifespan)
+
+
+def saved_usage(t, outcome: str, answer: str, tools: list[str] | None = None) -> Usage:
+    """Write the audit rows for this request and return its cost summary."""
+    return Usage(**audit.save(t, outcome, answer, tools))
 
 
 @app.get("/", include_in_schema=False)
@@ -142,13 +147,15 @@ def get_book_risk(book: Book, db: Session = Depends(get_db)):
 @app.post("/explain", response_model=ExplainResponse)
 def explain(request: ExplainRequest, db: Session = Depends(get_db)):
     summary = build_risk_summary(db, request.book)
-    out, source = explain_with_checks(summary)
+    with audit.track("explain", f"book {request.book}") as t:
+        out, source = explain_with_checks(summary)
     return ExplainResponse(
         book=request.book,
         summary=summary,
         explanation=out.explanation,
         key_drivers=out.key_drivers,
         source=source,
+        usage=saved_usage(t, source, out.explanation),
     )
 
 @app.post("/explain/pnl", response_model=PnlExplainResponse)
@@ -156,9 +163,10 @@ def explain_pnl(request: PnlExplainRequest, db: Session = Depends(get_db)):
     """AI explanation of one PnL driver: code builds the facts, Claude explains, code checks."""
     chosen, trades = select(db, request.job, request.books)
     context = pnl_context(trades, request.driver, chosen)
-    out, source = explain_pnl_with_checks(context)
-    return PnlExplainResponse(driver=request.driver, explanation=out.explanation,
-                              key_drivers=out.key_drivers, source=source)
+    with audit.track("explain_pnl", f"{request.job} {request.driver} {','.join(chosen)}") as t:
+        out, source = explain_pnl_with_checks(context)
+    return PnlExplainResponse(driver=request.driver, explanation=out.explanation, key_drivers=out.key_drivers,
+                              source=source, usage=saved_usage(t, source, out.explanation))
 
 
 @app.post("/explain/product", response_model=ProductExplainResponse)
@@ -167,15 +175,50 @@ def explain_product(request: ProductExplainRequest, db: Session = Depends(get_db
     if request.product not in PRODUCTS:
         raise HTTPException(status_code=404, detail=f"Unknown product {request.product}")
     chosen, trades = select(db, request.job, request.books)
-    out, source = explain_product_with_checks(product_context(trades, request.product, chosen))
-    return ProductExplainResponse(product=request.product, explanation=out.explanation,
-                                  key_drivers=out.key_drivers, source=source)
+    with audit.track("explain_product", f"{request.job} {request.product} {','.join(chosen)}") as t:
+        out, source = explain_product_with_checks(product_context(trades, request.product, chosen))
+    return ProductExplainResponse(product=request.product, explanation=out.explanation, key_drivers=out.key_drivers,
+                                  source=source, usage=saved_usage(t, source, out.explanation))
 
 
 @app.post("/ask", response_model=AskResponse)
 def ask(request: AskRequest, db: Session = Depends(get_db)):
     """Free-form question. Claude picks the tools; code runs them and checks every figure in the answer."""
-    return answer_question(db, request.question.strip(), request.job_id)
+    with audit.track("ask", request.question.strip()) as t:
+        r = answer_question(db, request.question.strip(), request.job_id)
+    r.usage = saved_usage(t, r.source, r.answer, [c.name for c in r.tool_calls])
+    return r
+
+
+@app.get("/audit/requests")
+def audit_requests(limit: int = Query(20, ge=1, le=200), endpoint: str | None = None, db: Session = Depends(get_db)):
+    """Most recent model interactions: who asked what, what came back, what it cost."""
+    from sqlalchemy import select
+
+    from app.tables import LlmRequestRow
+    q = select(LlmRequestRow).order_by(LlmRequestRow.created_at.desc()).limit(limit)
+    if endpoint:
+        q = q.where(LlmRequestRow.endpoint == endpoint)
+    return [{"request_id": r.id, "endpoint": r.endpoint, "subject": r.subject, "outcome": r.outcome,
+             "tools": r.tools, "claude_calls": r.claude_calls, "input_tokens": r.input_tokens,
+             "output_tokens": r.output_tokens, "cache_read_tokens": r.cache_read_tokens,
+             "cost_usd": r.cost_usd, "latency_ms": r.latency_ms, "created_at": r.created_at.isoformat(),
+             "answer": r.answer} for r in db.scalars(q)]
+
+
+@app.get("/audit/summary")
+def audit_summary(db: Session = Depends(get_db)):
+    """Totals by endpoint and outcome: requests, cost, average latency."""
+    from sqlalchemy import func, select
+
+    from app.tables import LlmRequestRow
+    rows = db.execute(select(LlmRequestRow.endpoint, LlmRequestRow.outcome, func.count(),
+                             func.sum(LlmRequestRow.cost_usd), func.avg(LlmRequestRow.latency_ms))
+                      .group_by(LlmRequestRow.endpoint, LlmRequestRow.outcome)).all()
+    return {"total_requests": sum(r[2] for r in rows),
+            "total_cost_usd": round(sum(r[3] or 0 for r in rows), 6),
+            "by_endpoint_and_outcome": [{"endpoint": e, "outcome": o, "requests": n, "cost_usd": round(c or 0, 6),
+                                         "avg_latency_ms": int(a or 0)} for e, o, n, c, a in rows]}
 
 
 @app.get("/snapshots")

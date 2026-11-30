@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from app import repository as repo
 from app import services
+from app.risk_data import WARNINGS, warning_status
 from app.risk_data import PNL_COMPONENTS, PRODUCTS, pnl_breakdown, product_breakdown, risk_matrix
 
 DRIVERS = ["new", "carry", "market", "reset", "total"]
@@ -18,7 +19,8 @@ TOOLS = [
     {
         "name": "get_job_risk",
         "description": "DV01 risk and today's PnL for every book in one job: DV01 by USD/CAD/total, the book's "
-                       "DV01 limit, whether it is in breach, how far over the limit or how much headroom is left.",
+                       "DV01 limit, whether it is in breach, how far over the limit or how much headroom is left, "
+                       "and its policy warning level with a warning_status.",
         "input_schema": {
             "type": "object",
             "properties": {"job_id": {"type": "string", "description": "Job ID, e.g. test_tor, test_nyc, test_ldn"}},
@@ -184,7 +186,8 @@ def _job_risk(db: Session, job_id: str) -> dict:
     return {
         "job_id": job_id, "name": name,
         "books": [{"book": r.book, "dv01_usd": r.dv01_usd, "dv01_cad": r.dv01_cad, "dv01_total": r.dv01_total,
-                   "abs_dv01": abs(r.dv01_total), "dv01_limit": r.limit, "breach": r.breach, "over_by": r.over_by, "headroom": r.headroom,
+                   "abs_dv01": abs(r.dv01_total), "dv01_limit": r.limit,
+                   "warning_level": WARNINGS[r.book], "warning_status": warning_status(abs(r.dv01_total), r.book), "breach": r.breach, "over_by": r.over_by, "headroom": r.headroom,
                    "pnl_total": r.pnl_total} for r in rows],
         "job_dv01_total": total.dv01_total,
         "job_pnl_total": total.pnl_total,

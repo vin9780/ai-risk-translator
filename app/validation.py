@@ -19,7 +19,7 @@ def normalize(token: str) -> float | None:
 
 def allowed_values(s: RiskSummary) -> set[float]:
     """Every number the backend sent to Claude."""
-    vals = {s.total_dv01, s.limit, s.trade_count, s.over_by, s.headroom, s.total_pnl,
+    vals = {s.total_dv01, s.limit, s.trade_count, s.over_by, s.headroom, s.total_pnl, s.warning_level,
             s.pnl_new, s.pnl_carry, s.pnl_market, s.pnl_reset}
     if s.largest_trade:
         vals |= {s.largest_trade.dv01, s.largest_trade.notional, s.largest_trade.pnl}
