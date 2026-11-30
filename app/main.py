@@ -5,11 +5,13 @@ from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app import repository as repo
+from app import services
+from app.ask import answer_question
 from app.db import get_db
 from app.explainer import explain_pnl_with_checks, explain_product_with_checks, explain_with_checks
 from app.llm import stream_explanation
 from app.models import (
-    Book, ExplainRequest, ExplainResponse, Job, JobId, JobRenameRecord, JobRenameRequest, PnlBreakdown, PnlDriver,
+    AskRequest, AskResponse, Book, ExplainRequest, ExplainResponse, Job, JobId, JobRenameRecord, JobRenameRequest, PnlBreakdown, PnlDriver,
     PnlExplainRequest, PnlExplainResponse, ProductBreakdown, ProductExplainRequest, ProductExplainResponse,
     RiskSummary, SummaryResponse, Trade,
 )
@@ -60,35 +62,15 @@ def add_trade(trade: Trade, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail=str(e))
 
 
-def build_risk_summary(db: Session, book: Book) -> RiskSummary:
-    trades = repo.load_trades(db, [book])
-    total = round(sum(t.dv01 for t in trades), 2)
-    limit = repo.limits(db)[book]
-    return RiskSummary(
-        book=book,
-        total_dv01=total,
-        trade_count=len(trades),
-        largest_trade=largest_risk(trades) if trades else None,
-        limit=limit,
-        breach=abs(total) > limit,
-        total_pnl=round(sum(t.pnl for t in trades), 2),
-        pnl_new=round(sum(t.pnl_new for t in trades), 2),
-        pnl_carry=round(sum(t.pnl_carry for t in trades), 2),
-        pnl_market=round(sum(t.pnl_market for t in trades), 2),
-        pnl_reset=round(sum(t.pnl_reset for t in trades), 2),
-        over_by=round(max(abs(total) - limit, 0), 2),
-        headroom=round(max(limit - abs(total), 0), 2),
-    )
-
-
 def select(db: Session, job: JobId, books: list[Book] | None) -> tuple[list[str], list[Trade]]:
-    """Books picked in the dropdown (default: all books in the job) and their trades."""
-    job_books = repo.job_books(db, job)
-    chosen = [b for b in job_books if not books or b in books]   # keep the job's display order
-    outside = [b for b in (books or []) if b not in job_books]
-    if outside:
-        raise HTTPException(status_code=400, detail=f"Books {outside} are not in job {job}")
-    return chosen, repo.load_trades(db, chosen)
+    """Books picked in the dropdown and their trades; HTTP 400 if a book is not in the job."""
+    try:
+        return services.select(db, job, books)
+    except services.BookSelectionError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+build_risk_summary = services.build_risk_summary
 
 
 @app.get("/jobs", response_model=list[Job])
@@ -188,6 +170,12 @@ def explain_product(request: ProductExplainRequest, db: Session = Depends(get_db
     out, source = explain_product_with_checks(product_context(trades, request.product, chosen))
     return ProductExplainResponse(product=request.product, explanation=out.explanation,
                                   key_drivers=out.key_drivers, source=source)
+
+
+@app.post("/ask", response_model=AskResponse)
+def ask(request: AskRequest, db: Session = Depends(get_db)):
+    """Free-form question. Claude picks the tools; code runs them and checks every figure in the answer."""
+    return answer_question(db, request.question.strip(), request.job_id)
 
 
 @app.post("/explain/stream")

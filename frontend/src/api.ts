@@ -1,4 +1,4 @@
-import type { Book, ExplainResponse, Job, JobId, JobRenameRecord, PnlBreakdown, PnlDriver, PnlExplainResponse, ProductBreakdown, ProductExplainResponse, RiskSummary, SummaryResponse, Trade } from "./types";
+import type { AskResponse, Book, ExplainResponse, Job, JobId, JobRenameRecord, PnlBreakdown, PnlDriver, PnlExplainResponse, ProductBreakdown, ProductExplainResponse, RiskSummary, SummaryResponse, Trade } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, init);
@@ -59,3 +59,10 @@ export const renameJob = (id: JobId, name: string, reason: string, force = false
   });
 
 export const getRenameHistory = (id: JobId) => request<JobRenameRecord[]>(`/jobs/${id}/renames`);
+
+export const ask = (question: string, job: JobId) =>
+  request<AskResponse>("/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, job_id: job }),
+  });

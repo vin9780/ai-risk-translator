@@ -4,6 +4,7 @@ import type { ColDef } from "ag-grid-community";
 import { getSummary } from "../api";
 import { fmt, withFlag } from "../format";
 import type { Book, Job, PnlDriver, PnlExplainRow, ProductRow, SummaryResponse } from "../types";
+import AskPanel from "./AskPanel";
 import BookPicker from "./BookPicker";
 
 // A signed number column: red brackets for negatives, green for positives.
@@ -59,6 +60,7 @@ export default function Home({ job, books, onBooksChange, onSelect, onSelectProd
       </div>
       <BookPicker all={job.books} selected={books} onChange={onBooksChange} />
     </div>
+    <AskPanel job={job} />
     <div className="home-panels">
       <section className="panel">
         <div className="section-head">

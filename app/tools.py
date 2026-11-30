@@ -1,0 +1,190 @@
+"""Tools Claude can call. Each one only READS data that code has already calculated."""
+from sqlalchemy.orm import Session
+
+from app import repository as repo
+from app import services
+from app.risk_data import PNL_COMPONENTS, PRODUCTS, pnl_breakdown, product_breakdown, risk_matrix
+
+DRIVERS = ["new", "carry", "market", "reset", "total"]
+
+# JSON schemas sent to Claude. The description is what Claude uses to decide WHEN to call a tool.
+TOOLS = [
+    {
+        "name": "list_jobs",
+        "description": "List all regional trading jobs (desks) with their display name, region, books and "
+                       "how many books are over their DV01 limit. Call this first if you don't know the job ID.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_job_risk",
+        "description": "DV01 risk and today's PnL for every book in one job: DV01 by USD/CAD/total, the book's "
+                       "DV01 limit, whether it is in breach, how far over the limit or how much headroom is left.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"job_id": {"type": "string", "description": "Job ID, e.g. test_tor, test_nyc, test_ldn"}},
+            "required": ["job_id"],
+        },
+    },
+    {
+        "name": "get_book_detail",
+        "description": "Full risk summary for one book: total DV01, limit, breach, over-by/headroom, number of trades, "
+                       "the largest trade by DV01, and today's PnL split into new trades, carry, market moves and resets.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"book": {"type": "string", "description": "Book name, e.g. TOR_FX"}},
+            "required": ["book"],
+        },
+    },
+    {
+        "name": "get_pnl_breakdown",
+        "description": "Today's PnL for one driver in one job, by USD/CAD/total, with the 5 trades that "
+                       "contributed most. Drivers: new (new trades), carry (theta), market (market moves), "
+                       "reset (resets), total.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "driver": {"type": "string", "enum": DRIVERS},
+            },
+            "required": ["job_id", "driver"],
+        },
+    },
+    {
+        "name": "get_product_summary",
+        "description": "Risk and today's value change for one product type in one job. Today's PnL IS the change "
+                       "in value from start of day to end of day, so use this for questions like 'how did IR Swap "
+                       "value move today'. Returns DV01 by USD/CAD/total, today's PnL split into new trades, carry, "
+                       "market moves and resets, PnL by book, and the 5 trades with the biggest PnL. "
+                       "Products: " + ", ".join(PRODUCTS) + ".",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "product": {"type": "string", "enum": PRODUCTS},
+            },
+            "required": ["job_id", "product"],
+        },
+    },
+    {
+        "name": "get_trade",
+        "description": "All details of one trade by its ID (e.g. T013): book, instrument, trader, counterparty, "
+                       "currency, notional, DV01 and today's PnL by driver.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"trade_id": {"type": "string"}},
+            "required": ["trade_id"],
+        },
+    },
+]
+
+
+class ToolError(Exception):
+    """A tool was called with bad input. The message goes back to Claude so it can correct itself."""
+
+
+def run_tool(db: Session, name: str, args: dict) -> dict:
+    handler = HANDLERS.get(name)
+    if handler is None:
+        raise ToolError(f"Unknown tool '{name}'. Available: {', '.join(HANDLERS)}")
+    return handler(db, **args)
+
+
+def _jobs(db: Session) -> dict:
+    out = []
+    for job in repo.list_jobs(db):
+        books, trades = services.select(db, job.id, None)
+        rows, _ = risk_matrix(trades, repo.limits(db), books)
+        out.append({"job_id": job.id, "name": job.name, "region": job.region, "books": books,
+                    "breach_count": sum(r.breach for r in rows)})
+    return {"jobs": out, "job_count": len(out)}
+
+
+def _check_job(db: Session, job_id: str) -> str:
+    """Raise if the job doesn't exist; return its display name."""
+    names = {j.id: j.name for j in repo.list_jobs(db)}
+    if job_id not in names:
+        raise ToolError(f"Unknown job_id '{job_id}'. Call list_jobs to see valid IDs.")
+    return names[job_id]
+
+
+def _job_risk(db: Session, job_id: str) -> dict:
+    name = _check_job(db, job_id)
+    books, trades = services.select(db, job_id, None)
+    rows, total = risk_matrix(trades, repo.limits(db), books)
+    return {
+        "job_id": job_id, "name": name,
+        "books": [{"book": r.book, "dv01_usd": r.dv01_usd, "dv01_cad": r.dv01_cad, "dv01_total": r.dv01_total,
+                   "dv01_limit": r.limit, "breach": r.breach, "over_by": r.over_by, "headroom": r.headroom,
+                   "pnl_total": r.pnl_total} for r in rows],
+        "job_dv01_total": total.dv01_total,
+        "job_pnl_total": total.pnl_total,
+        "breach_count": sum(r.breach for r in rows),
+    }
+
+
+def _book_detail(db: Session, book: str) -> dict:
+    if book not in repo.limits(db):
+        raise ToolError(f"Unknown book '{book}'. Call get_job_risk to see the books in a job.")
+    return services.build_risk_summary(db, book).model_dump()
+
+
+def _pnl(db: Session, job_id: str, driver: str) -> dict:
+    name = _check_job(db, job_id)
+    if driver not in DRIVERS:
+        raise ToolError(f"Unknown driver '{driver}'. Use one of {DRIVERS}.")
+    _, trades = services.select(db, job_id, None)
+    b = pnl_breakdown(trades, driver)
+    field = "pnl" if driver == "total" else f"pnl_{driver}"
+    return {
+        "job_id": job_id, "name": name, "driver": b.summary.component,
+        "usd": b.summary.usd, "cad": b.summary.cad, "total": b.summary.total,
+        "contributing_trade_count": len(b.trades),
+        "top_trades": [{"trade_id": t.trade_id, "book": t.book, "trader": t.trader, "instrument": t.instrument,
+                        "currency": t.currency, "value": getattr(t, field)} for t in b.trades[:5]],
+    }
+
+
+def _product(db: Session, job_id: str, product: str) -> dict:
+    name = _check_job(db, job_id)
+    if product not in PRODUCTS:
+        raise ToolError(f"Unknown product '{product}'. Use one of {PRODUCTS}.")
+    books, trades = services.select(db, job_id, None)
+    b = product_breakdown(trades, product)
+    t = b.trades
+
+    def total(field: str) -> float:
+        return round(sum(getattr(x, field) for x in t), 2)
+
+    by_pnl = sorted(t, key=lambda x: abs(x.pnl), reverse=True)
+    return {
+        "job_id": job_id, "name": name, "product": product, "trade_count": len(t),
+        "dv01_usd": b.summary.dv01_usd, "dv01_cad": b.summary.dv01_cad, "dv01_total": b.summary.dv01_total,
+        "value_change_today": {          # end-of-day value minus start-of-day value, explained by driver
+            "total": b.summary.pnl_total,
+            "new_trades": total("pnl_new"), "carry": total("pnl_carry"),
+            "market_moves": total("pnl_market"), "resets": total("pnl_reset"),
+        },
+        "pnl_by_book": [{"book": bk, "pnl": round(sum(x.pnl for x in t if x.book == bk), 2)}
+                        for bk in books if any(x.book == bk for x in t)],
+        "top_trades_by_pnl": [{"trade_id": x.trade_id, "book": x.book, "instrument": x.instrument,
+                               "trader": x.trader, "pnl": x.pnl} for x in by_pnl[:5]],
+    }
+
+
+def _trade(db: Session, trade_id: str) -> dict:
+    t = repo.get_trade(db, trade_id)
+    if t is None:
+        raise ToolError(f"Trade '{trade_id}' not found.")
+    return t.model_dump()
+
+
+HANDLERS = {
+    "list_jobs": lambda db: _jobs(db),
+    "get_job_risk": _job_risk,
+    "get_book_detail": _book_detail,
+    "get_pnl_breakdown": _pnl,
+    "get_product_summary": _product,
+    "get_trade": _trade,
+}
+assert set(HANDLERS) == {t["name"] for t in TOOLS}, "every tool schema needs a handler"
+assert set(PNL_COMPONENTS) == {f"pnl_{d}" for d in DRIVERS if d != "total"}
