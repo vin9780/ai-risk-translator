@@ -71,3 +71,15 @@ def asks_for_clarification(r):
 
 def no_percentages(r):
     return "%" not in r.answer
+
+
+WORDS = {0: ("0", "no ", "none", "zero"), 1: ("1", "one", "only "), 2: ("2", "two"), 3: ("3", "three"), 4: ("4", "four")}
+
+
+def mentions_count(n: int):
+    """'2 books' or 'two books'."""
+    def check(r):
+        text = f" {r.answer.lower()} "
+        return any(w in text for w in WORDS.get(n, (str(n),)))
+    check.__name__ = f"mentions count {n}"
+    return check

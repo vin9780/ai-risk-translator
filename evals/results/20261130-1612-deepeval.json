@@ -1,0 +1,37 @@
+[
+  {
+    "id": "comb-1",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping everything grounded in the source material!",
+    "relev_reason": "The score is 1.00 because the actual output contains no irrelevant statements, so nothing detracts from addressing the input. Great work staying fully on-topic!"
+  },
+  {
+    "id": "comb-2",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, so the output is fully faithful to the source material. Great work keeping everything grounded and accurate!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the input question about whether any New York book is above its warning level. Great work staying fully on topic!"
+  },
+  {
+    "id": "comb-3",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so nothing detracts from addressing the input question about which London books are in breach and who needs to be told. Great work staying fully on-topic!"
+  },
+  {
+    "id": "comb-4",
+    "faithfulness": 1.0,
+    "relevancy": 0.8,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 0.80 because the actual output largely addresses the input's question about whether TOR_MMKT is above its warning level, but it includes a statement defining DV01 that does not answer whether TOR_MMKT exceeds its warning threshold, which keeps the score from being higher."
+  },
+  {
+    "id": "comb-5",
+    "faithfulness": 1.0,
+    "relevancy": 0.6666666666666666,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 0.67 because the output addresses the breach and the general escalation context, but it includes a statement about when the trader must inform the desk head, which does not answer the question of when the CRO must be informed, lowering relevancy."
+  }
+]

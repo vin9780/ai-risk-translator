@@ -135,3 +135,40 @@ def test_keyword_search_finds_headroom_definition():
     from app.rag.retriever import make_bm25
     top = [d.metadata["section_id"] for d in make_bm25(list(load_chunks())).invoke("what does headroom mean")]
     assert "GLO-5" in top[:2]          # was missing entirely before the tokenizer fix
+
+
+def test_reranker_reorders_candidates(fake_retriever):
+    class Scorer:                      # pretends GLO-5 is the most relevant section
+        def rerank(self, query, docs):
+            return [10.0 if "GLO-5" in d else 0.0 for d in docs]
+    hits = rag.search("what does headroom mean", rerank=True, scorer=Scorer())
+    assert hits[0]["section_id"] == "GLO-5"
+
+
+def test_broken_reranker_keeps_hybrid_order(fake_retriever):
+    class Broken:
+        def rerank(self, query, docs):
+            raise RuntimeError("model not downloaded")
+    plain = [h["section_id"] for h in rag.search("ESC-2.3", rerank=False)]
+    assert [h["section_id"] for h in rag.search("ESC-2.3", rerank=True, scorer=Broken())] == plain
+
+
+def test_multi_id_citations_are_recognised_and_checked(fake_retriever):
+    from app.ask import citations, unverified
+    assert citations("see [LIM-2.3, LIM-2.2] and [ESC-2.1]") == ["LIM-2.3", "LIM-2.2", "ESC-2.1"]
+    facts = [{"sections": [{"section_id": "LIM-2.3", "document": "d", "heading": "h"}]}]
+    assert unverified("Warning level [LIM-2.3, LIM-9.9].", facts) == ["[LIM-9.9]"]   # fake ID can't hide in a group
+
+
+def test_policy_warning_levels_match_the_risk_engine():
+    from app.risk_data import TYPE_WARNINGS
+    text = next(c.page_content for c in load_chunks() if c.metadata["section_id"] == "LIM-2.3")
+    found = {m.group(1): int(m.group(2).replace(",", "")) for m in re.finditer(r"(\w+) books: warning level ([\d,]+)", text)}
+    assert found == TYPE_WARNINGS
+
+
+def test_warning_status_is_stated_by_code():
+    from app.risk_data import warning_status
+    assert warning_status(2097.08, "TOR_MMKT") == "below warning level"
+    assert warning_status(2800, "TOR_MMKT") == "above warning level, below limit"
+    assert warning_status(3500, "TOR_MMKT") == "over limit (in breach)"

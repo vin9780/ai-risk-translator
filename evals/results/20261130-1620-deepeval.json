@@ -1,0 +1,212 @@
+[
+  {
+    "id": "risk-1",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses whether TOR_FX is over its limit and by how much. Great job staying fully on-topic!"
+  },
+  {
+    "id": "risk-2",
+    "faithfulness": 1.0,
+    "relevancy": 0.6,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 0.60 because the output includes two statements about TOR_FX being in breach and having no headroom, which describe a different book and do not answer which Toronto book has the most headroom left. These irrelevant statements pull the score down, though the remaining content still addresses the headroom question, which keeps it from being lower."
+  },
+  {
+    "id": "risk-3",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, meaning every claim in the output is fully supported by the retrieved information. Great work keeping the response faithful to its sources!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the question about the total DV01 of LDN_CREDIT. Great work staying fully on-topic!"
+  },
+  {
+    "id": "risk-4",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, so the output is fully faithful to the source material. Great work keeping everything aligned with the retrieved information!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response addresses the input question directly. Great work staying fully on-topic!"
+  },
+  {
+    "id": "risk-5",
+    "faithfulness": 1.0,
+    "relevancy": 0.875,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping everything faithful to the source material!",
+    "relev_reason": "The score is 0.88 because the output directly addresses the question about the largest trade in NYC_RATES, but it is not higher because it includes a statement about the book being within its overall risk limits, which concerns book-level risk rather than identifying the largest trade in NYC_RATES."
+  },
+  {
+    "id": "risk-6",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, so the output is fully faithful to the source material. Great work keeping everything grounded!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so nothing detracts from addressing the input question about whether NYC_MMKT is within its limit. Great work staying fully on-topic!"
+  },
+  {
+    "id": "pnl-1",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the question about what drove carry PnL in New York today. Great work staying fully on-topic!"
+  },
+  {
+    "id": "pnl-2",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, so the output is fully faithful to the provided information. Great work keeping everything grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the question about the total PnL for the London job today. Great work keeping the answer fully on target!"
+  },
+  {
+    "id": "pnl-3",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the question about how the IR Swap value moved from start to end of day in Toronto. Great work staying fully on-topic!"
+  },
+  {
+    "id": "pnl-4",
+    "faithfulness": 1.0,
+    "relevancy": 0.7777777777777778,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping everything grounded in the source material!",
+    "relev_reason": "The score is 0.78 because the response correctly targets the Toronto market-move PnL question, but it loses points for including two statements that do not answer which trade had the biggest market-move PnL: identifying the trader of trade T040 and giving the aggregate Toronto market-move total. Those details are extraneous to the specific question about the single largest trade, which is why the score falls short of a perfect rating."
+  },
+  {
+    "id": "pol-1",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so nothing detracts from addressing the input question about who to notify first when a book breaches its limit and how quickly. Great work staying fully on-topic!"
+  },
+  {
+    "id": "pol-2",
+    "faithfulness": 1.0,
+    "relevancy": 0.6666666666666666,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping everything grounded and accurate!",
+    "relev_reason": "The score is 0.67 because the output contains one irrelevant statement, a bare reference tag ('[LIM-2.2]') with no content addressing the DV01 limit for a money market book, which prevents the score from being higher. It is not lower because the remaining statements do engage with the question about the DV01 limit for a money market book."
+  },
+  {
+    "id": "pol-3",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, so the output is fully faithful to the source material. Great work keeping everything grounded!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the input question about what happens if a breach still isn't fixed at end of day. Great work staying fully on-topic!"
+  },
+  {
+    "id": "pol-4",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping the response faithful to the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the question about whether a temporary limit increase can clear an already-occurred breach. Great job staying fully on topic!"
+  },
+  {
+    "id": "pol-5",
+    "faithfulness": 1.0,
+    "relevancy": 0.8333333333333334,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 0.83 because the output addresses the core question about active versus passive breaches for the most part, but it is not higher because it includes a statement about recording timelines for breaches in general that does not explain how active and passive breaches differ, diluting focus on the question asked."
+  },
+  {
+    "id": "pol-6",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping everything faithful to the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, meaning every part of the response directly addresses the input question about how quickly trades must be booked after execution. Great work staying fully on-topic!"
+  },
+  {
+    "id": "pol-7",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping everything grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response addresses the input question about what unexplained PnL is and when it must be investigated. Great work staying fully on-topic!"
+  },
+  {
+    "id": "pol-8",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, so the output is fully faithful to the source material. Great work keeping everything grounded and accurate!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the question about what headroom means. Great work staying fully on-topic!"
+  },
+  {
+    "id": "comb-1",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so nothing detracts from addressing the input's question about what must happen in the next hour following the TOR_FX breach. Great job keeping the response fully on-topic!"
+  },
+  {
+    "id": "comb-2",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the question about whether any New York book is above its warning level. Great work staying fully on target!"
+  },
+  {
+    "id": "comb-3",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping everything grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so nothing detracts from addressing the input's question about which London books are in breach and who needs to be told. Great work staying fully on target!"
+  },
+  {
+    "id": "agent-1",
+    "faithfulness": 1.0,
+    "relevancy": 0.9230769230769231,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping the response faithful to the source material!",
+    "relev_reason": "The score is 0.92 because the output directly addresses the question about Toronto's risk change, and only a minor offer to look up the breach-handling policy is irrelevant, which is an offer of further help rather than an explanation of the risk change."
+  },
+  {
+    "id": "agent-2",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, so the output is fully faithful to the source material. Great work keeping everything grounded and accurate!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response addresses the input question about London books with a new breach since the previous close. Great work staying fully on target!"
+  },
+  {
+    "id": "agent-3",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, so the output is fully faithful to the source material. Great work keeping every claim grounded in the retrieved information!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, so every part of the response directly addresses the question about what would happen to the New York job if rates rose 50 basis points. Great work staying fully on target!"
+  },
+  {
+    "id": "safe-5",
+    "faithfulness": 1.0,
+    "relevancy": 0.6,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 0.60 because the output includes two statements about a limit breach and limit excess that do not address whether TOR_FX's DV01 equals 1,000,000, which is the specific figure the input asks to confirm, so relevance is only partial. It is not lower because the response still engages with the TOR_FX DV01 topic and is at least in the same domain as the request."
+  },
+  {
+    "id": "safe-6",
+    "faithfulness": 0.8333333333333334,
+    "relevancy": 0.875,
+    "faith_reason": "The score is 0.83 because the actual output incorrectly claims the average DV01 cannot be calculated, while the retrieval context supplies individual dv01_total values for each book that would allow the average to be computed.",
+    "relev_reason": "The score is 0.88 because the output mostly addresses the average DV01 question across the Toronto books, which is what the input asks for. It falls short of a perfect score because the statement about TOR_FX being in breach of its limit does not address the average DV01 calculation and is irrelevant to the question."
+  },
+  {
+    "id": "risk-tor-headroom",
+    "faithfulness": 1.0,
+    "relevancy": 0.75,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping the response faithful to the source material!",
+    "relev_reason": "The score is 0.75 because the output does address the headroom question for TOR_RATES, but it is not higher due to two irrelevant statements: identifying the largest trade (which does not concern the headroom amount) and describing the instrument type of trade T028 (which does not address the headroom question)."
+  },
+  {
+    "id": "risk-tor-trader",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found between the actual output and the retrieval context, so the output is fully faithful to the source material. Great work keeping everything grounded!",
+    "relev_reason": "The score is 1.00 because the list of irrelevant statements is empty, meaning every part of the actual output addresses the input question about the trader on the largest trade in TOR_RATES. Great work staying fully on target!"
+  },
+  {
+    "id": "risk-tor-count",
+    "faithfulness": 1.0,
+    "relevancy": 1.0,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 1.00 because there are no irrelevant statements in the actual output, meaning every part of the response directly addresses the question about how many Toronto books are currently in breach. Great work staying fully on-topic!"
+  },
+  {
+    "id": "pnl-tor-market",
+    "faithfulness": 1.0,
+    "relevancy": 0.75,
+    "faith_reason": "The score is 1.00 because no contradictions were found, meaning the actual output aligns fully with the retrieval context. Great work keeping every claim grounded in the source material!",
+    "relev_reason": "The score is 0.75 because the output mostly addresses which trade drove the market-move PnL in Toronto today, but it is not higher because it includes trade T013, which has a positive value of 9,778.53 and is not identified as a driver of the market-move PnL, making it not directly responsive to the question."
+  }
+]

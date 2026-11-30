@@ -1,7 +1,7 @@
 """Database tables (SQLAlchemy ORM). Pydantic models in models.py stay the API contract."""
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -86,3 +86,37 @@ class SnapshotTradeRow(Base):
     currency: Mapped[str] = mapped_column(String(3))
     dv01: Mapped[float] = mapped_column(Float)
     pnl: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class LlmRequestRow(Base):
+    """One user request that used the model: what was asked, what came back, what it cost. Insert-only."""
+    __tablename__ = "llm_requests"
+    id: Mapped[str] = mapped_column(String(12), primary_key=True)
+    endpoint: Mapped[str] = mapped_column(String(30), index=True)          # ask, explain, explain_pnl, ...
+    subject: Mapped[str] = mapped_column(String(500))                       # the question or what was explained
+    answer: Mapped[str] = mapped_column(Text)
+    outcome: Mapped[str] = mapped_column(String(15), index=True)           # claude, claude_retry, fallback, ...
+    tools: Mapped[str] = mapped_column(Text, default="[]")
+    claude_calls: Mapped[int] = mapped_column(Integer)
+    input_tokens: Mapped[int] = mapped_column(Integer)
+    output_tokens: Mapped[int] = mapped_column(Integer)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float)
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class LlmCallRow(Base):
+    """Each Claude API call inside a request (a tool-using question makes several)."""
+    __tablename__ = "llm_calls"
+    request_id: Mapped[str] = mapped_column(ForeignKey("llm_requests.id"), primary_key=True)
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    model: Mapped[str] = mapped_column(String(40))
+    input_tokens: Mapped[int] = mapped_column(Integer)
+    output_tokens: Mapped[int] = mapped_column(Integer)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float)
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    stop_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)

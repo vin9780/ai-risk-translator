@@ -1,10 +1,15 @@
+import time
+
 from anthropic import Anthropic
 from dotenv import load_dotenv
 
+from app import audit
+from app.routing import request_params, route_explain
 from app.models import ExplanationOutput, PnlContext, ProductContext, RiskSummary
 
 load_dotenv()
 client = Anthropic()
+MODEL = "claude-haiku-5-5"
 
 SYSTEM_PROMPT = """You explain trading risk to non-technical stakeholders in plain English.
 Rules:
@@ -96,13 +101,10 @@ def _ask_json(system: str, tag: str, data_json: str, extra_instruction: str | No
     content = f"<{tag}>\n{data_json}\n</{tag}>"
     if extra_instruction:
         content += f"\n\n{extra_instruction}"
-    response = client.messages.create(
-        model="claude-haiku-5-5",
-        max_tokens=400,
-        thinking={"type": "disabled"},
-        system=system,
-        messages=[{"role": "user", "content": content}],
-    )
+    started = time.perf_counter()
+    params = request_params(route_explain(), 400)
+    response = client.messages.create(system=system, messages=[{"role": "user", "content": content}], **params)
+    audit.record_call(params["model"], response, int((time.perf_counter() - started) * 1000))
     text = "".join(b.text for b in response.content if b.type == "text")
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end == -1:

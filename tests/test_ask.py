@@ -199,3 +199,16 @@ def test_badly_formed_clarification_is_not_shown():
     r = ask(fake)
     assert r.source == "claude"
     assert fake.sent[1][-1]["content"][0]["is_error"] is True
+
+
+def test_tools_and_system_prompt_are_marked_for_caching():
+    from app import ask as ask_mod
+    sent = FakeClaude(reply(text("I can only help with this desk's risk and PnL.")))
+    calls = []
+    def spy(**kw):
+        calls.append(kw)
+        return sent(**kw)
+    ask(spy)
+    system = calls[0]["system"]
+    assert system[0]["cache_control"] == {"type": "ephemeral"} and "test_tor" in system[1]["text"]
+    assert ask_mod.SYSTEM_PROMPT == system[0]["text"]       # job context kept OUT of the cached block

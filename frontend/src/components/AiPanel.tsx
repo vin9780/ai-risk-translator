@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import RichText from "./RichText";
+import UsageLine from "./UsageLine";
 import type { AiAnswer } from "../types";
 
 const SOURCE_LABEL: Record<AiAnswer["source"], string> = {
@@ -40,6 +41,7 @@ export default function AiPanel({ onExplain, hint, resetKey }: {
             <ul className="drivers">{answer.key_drivers.map((d) => <li key={d}>{d}</li>)}</ul>
           )}
           <span className={`badge ${answer.source === "fallback" ? "amber" : "green"}`}>Source: {SOURCE_LABEL[answer.source]}</span>
+          <UsageLine usage={answer.usage} />
         </>
       )}
     </aside>

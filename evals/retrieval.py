@@ -1,7 +1,7 @@
 """Retrieval eval - no Claude calls, costs nothing. Is the right policy section in the top 4?
 Compares keyword-only (BM25), vector-only and hybrid search.   Run:  python -m evals.retrieval"""
 from app.rag.documents import load_chunks
-from app.rag.retriever import TOP_K, build_retriever, make_bm25, search
+from app.rag.retriever import CANDIDATES, RERANK_MODEL, TOP_K, build_retriever, make_bm25, search
 from app.rag.store import vector_store
 
 # (query, acceptable sections). Half use the policy's own words, half are paraphrases.
@@ -45,9 +45,11 @@ def main() -> None:
     bm25 = make_bm25(chunks)
     vec = vector_store().as_retriever(search_kwargs={"k": TOP_K})
     hybrid = build_retriever(vector_retriever=vec)
+    wide = build_retriever(vector_retriever=vector_store().as_retriever(search_kwargs={"k": CANDIDATES}), k=CANDIDATES)
     methods = {"BM25 only": lambda q: ids(bm25.invoke(q)),
                "Vectors only": lambda q: ids(vec.invoke(q)),
-               "Hybrid (RRF)": lambda q: ids(search(q, retriever=hybrid))}
+               "Hybrid (RRF)": lambda q: ids(search(q, retriever=hybrid, rerank=False)),
+               "Hybrid + rerank": lambda q: ids(search(q, retriever=wide, rerank=True))}
 
     hits = {m: 0 for m in methods}
     first = {m: 0 for m in methods}
@@ -62,10 +64,10 @@ def main() -> None:
                 misses[m].append((q, sorted(expected), got))
 
     n = len(QUERIES)
-    print(f"\nRetrieval eval: {n} queries, top {TOP_K}\n")
-    print(f"{'Method':<14} {'Recall@4':>9} {'Top-1':>7}")
+    print(f"\nRetrieval eval: {n} queries, top {TOP_K} (reranker: {RERANK_MODEL} over {CANDIDATES} candidates)\n")
+    print(f"{'Method':<16} {'Recall@4':>9} {'Top-1':>7}")
     for m in methods:
-        print(f"{m:<14} {hits[m] / n:>8.0%} {first[m] / n:>7.0%}   ({hits[m]}/{n})")
+        print(f"{m:<16} {hits[m] / n:>8.0%} {first[m] / n:>7.0%}   ({hits[m]}/{n})")
     for m in methods:
         for q, exp, got in misses[m]:
             print(f"  miss [{m}] {q!r}: expected {exp}, got {got}")

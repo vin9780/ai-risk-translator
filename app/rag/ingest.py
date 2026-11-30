@@ -11,6 +11,10 @@ def main() -> None:
     store.add_documents(chunks, ids=[c.id for c in chunks])
     sections = sorted({c.metadata["section_id"] for c in chunks})
     print(f"stored {len(chunks)} chunks from {len(sections)} sections in collection 'policies'")
+    from app.rag.retriever import RERANK_MODEL, USE_RERANK, reranker
+    if USE_RERANK:
+        reranker()                                          # first run downloads the reranker model too
+        print(f"reranker ready: {RERANK_MODEL}")
 
 
 if __name__ == "__main__":

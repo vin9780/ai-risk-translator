@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ask } from "../api";
 import RichText from "./RichText";
+import UsageLine from "./UsageLine";
 import type { AskResponse, Job } from "../types";
 
 const SOURCE_LABEL = { claude: "Claude", claude_retry: "Claude (retried)", fallback: "Fallback", clarification: "Needs detail" };
@@ -63,6 +64,7 @@ export default function AskPanel({ job }: { job: Job }) {
           )}
           <div className="ask-meta">
             <span className={`badge ${answer.source === "fallback" ? "amber" : answer.source === "clarification" ? "blue" : "green"}`}>Source: {SOURCE_LABEL[answer.source]}</span>
+          <UsageLine usage={answer.usage} />
             {answer.tool_calls.length > 0 && <span className="muted">Data used:</span>}
             {answer.tool_calls.filter((c) => c.name !== "ask_user").map((c, i) => (
               <code key={i} className="tool-chip" title={JSON.stringify(c.input)}>
