@@ -28,3 +28,10 @@ def test_invented_number_is_caught():
 
 def test_trade_ids_and_tenors_are_ignored():
     assert find_unverified("Trade T021 is a 10Y Swap.", SUMMARY) == []
+
+
+def test_negative_absolute_value_is_caught():
+    from app.validation import wording_issues
+    assert wording_issues("its absolute DV01 is -12,873.56 against a limit of 8,000")
+    assert wording_issues("its absolute DV01 of 12,873.56 is over the limit") == []
+    assert wording_issues("DV01 is -12,873.56, over the limit") == []

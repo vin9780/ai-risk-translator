@@ -30,6 +30,7 @@ class Trade(BaseModel):
 class RiskSummary(BaseModel):
     book: Book
     total_dv01: float
+    abs_dv01: float = 0.0    # size of the risk, used against the limit - calculated by code
     trade_count: int
     largest_trade: Trade | None
     limit: int
@@ -223,8 +224,16 @@ class ToolCall(BaseModel):
     input: dict
 
 
+class PolicySource(BaseModel):
+    section_id: str
+    document: str
+    heading: str
+
+
 class AskResponse(BaseModel):
     question: str
     answer: str
+    sources: list[PolicySource] = []     # policy sections the answer cites
     tool_calls: list[ToolCall] = []      # which tools Claude used, shown in the UI for transparency
-    source: Literal["claude", "claude_retry", "fallback"] = "claude"
+    options: list[str] = []              # set when Claude asks a clarifying question instead of answering
+    source: Literal["claude", "claude_retry", "fallback", "clarification"] = "claude"

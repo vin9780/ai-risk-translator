@@ -188,3 +188,14 @@ main { max-width: 1400px; }
 .live { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--green); }
 .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+
+/* Policy citations (RAG) */
+.ask-sources { display: flex; flex-direction: column; gap: 4px; font-size: 13px; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.ask-sources > .muted { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+.source-row code { color: var(--accent); font-weight: 600; }
+
+/* Clarifying question options */
+.badge.blue { color: var(--accent); border-color: var(--accent); }
+.chip.option { color: var(--text); border-color: var(--accent); }
+.chip.option:hover { background: rgba(91, 141, 239, .15); }

@@ -7,7 +7,9 @@ from pydantic import ValidationError
 
 from app import llm
 from app.models import ExplanationOutput, PnlContext, ProductContext, RiskSummary
-from app.validation import allowed_values, allowed_values_pnl, allowed_values_product, find_unverified_values
+from app.validation import (
+    allowed_values, allowed_values_pnl, allowed_values_product, find_unverified_values, wording_issues,
+)
 
 log = logging.getLogger("explainer")
 
@@ -84,7 +86,8 @@ def _checked(payload, call, allowed: set[float], fallback: str, tag: str, label:
             log.warning("%s attempt=%d invalid JSON: %s", label, attempt, e)
             extra = "Your previous answer was not valid JSON. Respond with ONLY the JSON object."
             continue
-        bad = find_unverified_values(" ".join([out.explanation, *out.key_drivers]), allowed)
+        full = " ".join([out.explanation, *out.key_drivers])
+        bad = find_unverified_values(full, allowed) + wording_issues(full)
         if not bad:
             return out, source
         log.warning("%s attempt=%d unverified figures: %s", label, attempt, bad)

@@ -66,6 +66,19 @@ TOOLS = [
         },
     },
     {
+        "name": "search_policies",
+        "description": "Search the desk's risk policies and procedures: DV01 limits and warning levels, what to do "
+                       "in a limit breach and by when, temporary limit increases, PnL attribution rules, trade "
+                       "booking and amendment rules, and definitions. Returns the most relevant policy sections "
+                       "with their section IDs (e.g. ESC-2.1). Use it for any question about rules, deadlines, "
+                       "who to notify, or what a term means.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"query": {"type": "string", "description": "What to look for, in plain words"}},
+            "required": ["query"],
+        },
+    },
+    {
         "name": "get_trade",
         "description": "All details of one trade by its ID (e.g. T013): book, instrument, trader, counterparty, "
                        "currency, notional, DV01 and today's PnL by driver.",
@@ -78,11 +91,31 @@ TOOLS = [
 ]
 
 
+# Not a data tool: when Claude calls it, the loop stops and the question goes back to the trader.
+ASK_USER_TOOL = {
+    "name": "ask_user",
+    "description": "Ask the trader a short clarifying question instead of guessing, when the answer depends on "
+                   "which book, product, job or trade they mean and it isn't stated or clear from context. "
+                   "Look up the valid choices with the other tools first and pass them as options.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "question": {"type": "string", "description": "One short question, e.g. 'Which book do you mean?'"},
+            "options": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 6,
+                        "description": "The valid choices, e.g. book names"},
+        },
+        "required": ["question", "options"],
+    },
+}
+
+
 class ToolError(Exception):
     """A tool was called with bad input. The message goes back to Claude so it can correct itself."""
 
 
 def run_tool(db: Session, name: str, args: dict) -> dict:
+    if name == "ask_user":           # only reaches here when the clarification was badly formed
+        raise ToolError("ask_user needs a question and 2-6 options.")
     handler = HANDLERS.get(name)
     if handler is None:
         raise ToolError(f"Unknown tool '{name}'. Available: {', '.join(HANDLERS)}")
@@ -114,7 +147,7 @@ def _job_risk(db: Session, job_id: str) -> dict:
     return {
         "job_id": job_id, "name": name,
         "books": [{"book": r.book, "dv01_usd": r.dv01_usd, "dv01_cad": r.dv01_cad, "dv01_total": r.dv01_total,
-                   "dv01_limit": r.limit, "breach": r.breach, "over_by": r.over_by, "headroom": r.headroom,
+                   "abs_dv01": abs(r.dv01_total), "dv01_limit": r.limit, "breach": r.breach, "over_by": r.over_by, "headroom": r.headroom,
                    "pnl_total": r.pnl_total} for r in rows],
         "job_dv01_total": total.dv01_total,
         "job_pnl_total": total.pnl_total,
@@ -171,6 +204,13 @@ def _product(db: Session, job_id: str, product: str) -> dict:
     }
 
 
+def _policies(db: Session, query: str) -> dict:
+    from app.rag.retriever import search
+    if not query.strip():
+        raise ToolError("query must not be empty")
+    return {"query": query, "sections": search(query)}
+
+
 def _trade(db: Session, trade_id: str) -> dict:
     t = repo.get_trade(db, trade_id)
     if t is None:
@@ -184,6 +224,7 @@ HANDLERS = {
     "get_book_detail": _book_detail,
     "get_pnl_breakdown": _pnl,
     "get_product_summary": _product,
+    "search_policies": _policies,
     "get_trade": _trade,
 }
 assert set(HANDLERS) == {t["name"] for t in TOOLS}, "every tool schema needs a handler"
