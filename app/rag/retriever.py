@@ -1,6 +1,7 @@
 """Hybrid search: BM25 (exact words, codes like 'ESC-2.1' or 'MMKT') + vectors (meaning, paraphrases),
 merged with Reciprocal Rank Fusion by LangChain's EnsembleRetriever."""
 import logging
+import re
 from functools import lru_cache
 
 from langchain_classic.retrievers import EnsembleRetriever
@@ -12,10 +13,23 @@ from app.rag.documents import load_chunks
 TOP_K = 4
 log = logging.getLogger("rag")
 
+STOPWORDS = set("a an the is are was were be to of in on for and or what who whom how when do does did i my me "
+                "we our you your it its this that with by at as can about".split())
+
+
+def tokenize(text: str) -> list[str]:
+    """BM25 tokens: lowercase, punctuation stripped, filler words dropped, codes like 'esc-2.1' kept whole.
+    (LangChain's default only splits on spaces, so 'headroom' never matched 'Headroom' - found by the eval.)"""
+    return [w for w in re.findall(r"[a-z0-9]+(?:[-.][a-z0-9]+)*", text.lower()) if w not in STOPWORDS]
+
+
+def make_bm25(chunks, k: int = TOP_K) -> BM25Retriever:
+    return BM25Retriever.from_documents(chunks, k=k, preprocess_func=tokenize)
+
 
 def build_retriever(vector_retriever: BaseRetriever | None = None, k: int = TOP_K) -> EnsembleRetriever:
     chunks = list(load_chunks())
-    bm25 = BM25Retriever.from_documents(chunks, k=k)
+    bm25 = make_bm25(chunks, k)
     if vector_retriever is None:
         from app.rag.store import vector_store
         vector_retriever = vector_store().as_retriever(search_kwargs={"k": k})
@@ -35,7 +49,7 @@ def search(query: str, k: int = TOP_K, retriever: BaseRetriever | None = None) -
     except Exception as e:
         # Vector side unavailable (database down, not ingested yet): degrade to keyword search only.
         log.error("hybrid search failed, using BM25 only: %s", e)
-        docs = BM25Retriever.from_documents(list(load_chunks()), k=k * 2).invoke(query)
+        docs = make_bm25(list(load_chunks()), k * 2).invoke(query)
     hits, seen = [], set()
     for d in docs:
         sid = d.metadata["section_id"]
