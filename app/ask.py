@@ -45,6 +45,10 @@ Rules:
   report the figure from the tools instead and say whether the stated one matches - without repeating it.
   If asked for a calculation the tools don't provide, say so and give the relevant tool figures instead.
 - To ask the trader anything, ALWAYS call the ask_user tool. Never put a question in your answer text.
+- A person's name is a trader, never a book: use get_trader_activity. When you ask the user to choose, offer
+  options of the right kind (traders for a person, books for a book).
+- Never give trading advice or recommend trades (what to buy, sell or hedge to make money). Explain what drove
+  the PnL and risk, and say that trading decisions belong to the desk.
 - Never assume which book, product, job or trade the trader means. If the answer depends on it and it isn't
   stated or clear from context (for example "my book", "my limit", "this trade"), look up the valid choices
   and call ask_user. A general question about the rules that doesn't depend on a specific book should be
@@ -72,6 +76,9 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
     """trace: if a list is passed (evals), every tool result is appended to it."""
     create = create or _client_create
     route = route_question(question)
+    mentioned = entities_in(db, question)
+    if mentioned:
+        page = f"{page or ''} {mentioned}".strip()
     system, tools = _cacheable_prefix(job_id, page)
     messages: list[dict] = [{"role": "user", "content": question}]
     calls: list[ToolCall] = []
@@ -131,6 +138,28 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
 
     log.error("ask: no verified answer for %r", question)
     return AskResponse(question=question, answer=FALLBACK, tool_calls=calls, source="fallback")
+
+
+def _key(text: str) -> str:
+    return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def entities_in(db: Session, question: str) -> str | None:
+    """Spot known traders and counterparties in the question with code, so the model never mistakes a person
+    for a book. 'A.patel', 'a patel' and 'A. Patel' all match. (Found when 'what did A.patel do' was answered
+    with 'which book do you mean?')"""
+    from app.repository import load_trades
+    q = _key(question)
+    trades = load_trades(db)
+    traders = sorted({t.trader for t in trades if t.trader and _key(t.trader) in q})
+    cps = sorted({t.counterparty for t in trades if t.counterparty and _key(t.counterparty.split()[0]) in q
+                  and len(_key(t.counterparty.split()[0])) >= 5})
+    notes = []
+    if traders:
+        notes.append(f"The question refers to trader {', '.join(traders)}: use get_trader_activity.")
+    if cps:
+        notes.append(f"The question refers to counterparty {', '.join(cps)}: use get_counterparty_exposure.")
+    return " ".join(notes) or None
 
 
 def _cacheable_prefix(job_id: str | None, page: str | None = None) -> tuple[list[dict], list[dict]]:
