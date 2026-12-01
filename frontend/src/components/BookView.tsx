@@ -3,8 +3,9 @@ import { AgGridReact } from "ag-grid-react";
 import type { ColDef } from "ag-grid-community";
 import { explain, getRisk, getTrades } from "../api";
 import { fmt, withFlag } from "../format";
-import type { Book, RiskSummary, Trade } from "../types";
+import type { Book, Job, RiskSummary, Trade } from "../types";
 import AiPanel from "./AiPanel";
+import AskPanel from "./AskPanel";
 
 // One PnL driver column: red brackets for losses, green for gains.
 function pnlCol(field: "pnl" | "pnl_new" | "pnl_carry" | "pnl_market" | "pnl_reset", headerName: string): ColDef<Trade> {
@@ -15,7 +16,7 @@ function pnlCol(field: "pnl" | "pnl_new" | "pnl_carry" | "pnl_market" | "pnl_res
   };
 }
 
-export default function BookView({ book }: { book: Book }) {
+export default function BookView({ book, job }: { book: Book; job: Job }) {
   const [trades, setTrades] = useState<Trade[]>([]);
   const [risk, setRisk] = useState<RiskSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +74,7 @@ export default function BookView({ book }: { book: Book }) {
           onExplain={() => explain(book)}
           hint="Click Explain for a plain-English summary. Numbers come from the risk engine; Claude only explains them."
         />
+        <AskPanel job={job} focus={{ kind: "book", name: book }} books={[book]} />
       </div>
     </div>
   );

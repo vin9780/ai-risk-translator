@@ -8,7 +8,9 @@ from mcp.client.client import Client
 from app.mcp_server import mcp
 
 EXPECTED_TOOLS = {"list_jobs", "get_job_risk", "get_book_detail", "get_pnl_breakdown", "get_product_summary",
-                  "get_trade", "search_policies", "list_snapshots", "compare_risk", "what_if_rate_move"}
+                  "get_trade", "search_policies", "list_snapshots", "compare_risk", "what_if_rate_move",
+                  "get_trader_activity", "get_attention_items", "get_desk_comparison",
+                  "get_top_trades", "get_counterparty_exposure"}
 
 
 def run(fn):

@@ -232,9 +232,17 @@ class JobRenameRecord(BaseModel):
     at: str                          # UTC timestamp, ISO 8601
 
 
+class AskFocus(BaseModel):
+    """What the trader is looking at when they ask - lets 'this book' or 'why is it so large' make sense."""
+    kind: Literal["book", "product", "pnl"]
+    name: str = Field(min_length=1, max_length=40)
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=3, max_length=500)
     job_id: JobId | None = None          # the job the trader is looking at, as context
+    focus: AskFocus | None = None        # the breakdown page they're on, if any
+    books: list[Book] = []               # books picked in the dropdown
 
 
 class ToolCall(BaseModel):

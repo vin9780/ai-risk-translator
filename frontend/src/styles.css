@@ -208,3 +208,16 @@ main { max-width: 1400px; }
 .rich strong { font-weight: 650; }
 
 .usage { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* "What can I ask?" guide */
+.link-btn { background: none; border: 0; color: var(--accent); font-size: 13px; white-space: nowrap; padding: 0 4px; }
+.link-btn:hover { text-decoration: underline; }
+.guide { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.guide-head { display: flex; align-items: baseline; gap: 12px; }
+.guide-head .muted { flex: 1; font-size: 13px; }
+.ghost.small { padding: 3px 10px; font-size: 12px; }
+.guide-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.guide-group { display: flex; flex-direction: column; gap: 6px; }
+.guide-group h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); margin-bottom: 2px; }
+.guide-q { text-align: left; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px; }
+.guide-q:hover { border-color: var(--accent); }

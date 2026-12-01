@@ -165,3 +165,8 @@ export interface AskResponse {
   usage?: Usage | null;
   source: "claude" | "claude_retry" | "fallback" | "clarification";
 }
+
+export interface AskFocus {
+  kind: "book" | "product" | "pnl";
+  name: string;
+}

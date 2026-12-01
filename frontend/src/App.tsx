@@ -56,7 +56,7 @@ export default function App() {
             onSelectDriver={(driver) => go({ kind: "pnl", driver })}
           />
         )}
-        {view.kind === "book" && <BookView book={view.book} />}
+        {view.kind === "book" && job && <BookView book={view.book} job={job} />}
         {view.kind === "product" && job && (
           <ProductView product={view.product} job={job} books={books} onSelectBook={(book) => go({ kind: "book", book })} />
         )}

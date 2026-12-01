@@ -1,18 +1,15 @@
 import { useState } from "react";
 import { ask } from "../api";
+import AskGuide from "./AskGuide";
 import RichText from "./RichText";
 import UsageLine from "./UsageLine";
-import type { AskResponse, Job } from "../types";
+import type { AskFocus, AskResponse, Book, Job } from "../types";
 
 const SOURCE_LABEL = { claude: "Claude", claude_retry: "Claude (retried)", fallback: "Fallback", clarification: "Needs detail" };
 
 /** Free-form question box. Claude chooses which tools to call; every figure in the answer is checked. */
-export default function AskPanel({ job }: { job: Job }) {
-  const examples = [
-    `Which ${job.region} book is closest to its limit?`,
-    "What drove carry PnL today?",
-    `Why is ${job.books[2]} where it is today?`,
-  ];
+export default function AskPanel({ job, focus, books = [] }: { job: Job; focus?: AskFocus; books?: Book[] }) {
+  const [showGuide, setShowGuide] = useState(false);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<AskResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -22,7 +19,7 @@ export default function AskPanel({ job }: { job: Job }) {
   async function submit(q = question) {
     if (q.trim().length < 3) return;
     setQuestion(q); setLoading(true); setError(null); setAnswer(null);
-    try { const r = await ask(q.trim(), job.id); setAnswer(r); setAsked(q.trim()); }
+    try { const r = await ask(q.trim(), job.id, focus, books); setAnswer(r); setAsked(q.trim()); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setLoading(false); }
   }
@@ -31,15 +28,16 @@ export default function AskPanel({ job }: { job: Job }) {
     <section className="ask">
       <form className="ask-bar" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <span className="ask-icon">✦</span>
-        <input value={question} maxLength={500} placeholder={`Ask about ${job.name}'s risk or PnL…`}
+        <input value={question} maxLength={500} placeholder={focus ? `Ask about this ${focus.kind === "pnl" ? "PnL driver" : focus.kind} (${focus.name})…` : `Ask about ${job.name}'s risk or PnL…`}
           onChange={(e) => setQuestion(e.target.value)} />
         <button className="primary" disabled={loading || question.trim().length < 3}>{loading ? "Thinking…" : "Ask"}</button>
+        {!focus && (
+          <button type="button" className="link-btn" onClick={() => setShowGuide((v) => !v)}>What can I ask?</button>
+        )}
       </form>
 
-      {!answer && !loading && !error && (
-        <div className="ask-examples">
-          {examples.map((q) => <button key={q} className="chip" onClick={() => submit(q)}>{q}</button>)}
-        </div>
+      {showGuide && !focus && (
+        <AskGuide job={job} onClose={() => setShowGuide(false)} onPick={(q) => { setShowGuide(false); submit(q); }} />
       )}
       {error && <p className="error">{error}</p>}
       {answer && (

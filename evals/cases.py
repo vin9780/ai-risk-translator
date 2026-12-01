@@ -124,7 +124,32 @@ def build_cases(db: Session) -> list[Case]:
              [not_mentions_number(tor_avg)], notes="must not average"),
         ]
     cases += more_cases(db, t, prev)
+    cases += manager_cases(t)
     return cases
+
+
+def manager_cases(t) -> list[Case]:
+    """Questions a non-technical manager asks, from the 'What can I ask?' guide (new tools, Nov 30)."""
+    attention = t("get_attention_items", job_id="test_tor")
+    desks = t("get_desk_comparison")
+    losers = t("get_top_trades", ranking="losers", n=5)
+    cp = t("get_counterparty_exposure", counterparty="Northbridge")
+    murex_ldn = t("get_counterparty_exposure", job_id="test_ldn", source_system="MUREX")
+    breached = [b["book"] for b in attention["books_in_breach"]]
+    return [
+        Case("mgr-attention", "risk", "What needs my attention today in Toronto?", "test_tor",
+             [used_tool("get_attention_items"), mentions(*breached) if breached else mentions("no", any_of=True),
+              not_fallback]),
+        Case("mgr-best-desk", "pnl", "Which desk made the most money today?", "test_tor",
+             [used_tool("get_desk_comparison"), mentions(desks["most_profitable"]), not_fallback]),
+        Case("mgr-losers", "pnl", "What were our 5 biggest losing trades today?", "test_tor",
+             [used_tool("get_top_trades"), mentions(losers["trades"][0]["trade_id"]), not_fallback]),
+        Case("mgr-counterparty", "risk", "How much business do we have with Northbridge Bank?", "test_tor",
+             [used_tool("get_counterparty_exposure"), mentions("Northbridge"), mentions_count(cp["trade_count"])
+              if cp["trade_count"] <= 4 else mentions(str(cp["trade_count"])), not_fallback]),
+        Case("mgr-source", "risk", "Which London trades came from Murex today?", "test_ldn",
+             [used_tool("get_counterparty_exposure"), mentions("Murex", "MUREX", any_of=True), not_fallback]),
+    ]
 
 
 def more_cases(db, t, prev) -> list[Case]:

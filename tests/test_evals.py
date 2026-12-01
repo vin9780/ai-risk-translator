@@ -8,7 +8,7 @@ from evals.checks import cites, mentions, mentions_number, not_mentions_number, 
 def test_all_cases_build_from_the_database():
     with SessionLocal() as db:
         cases = build_cases(db)
-    assert len(cases) == 60 and len({c.id for c in cases}) == 60
+    assert len(cases) == 65 and len({c.id for c in cases}) == 65
     assert {c.category for c in cases} == {"risk", "pnl", "policy", "combined", "agent", "safety"}
     dummy = AskResponse(question="q", answer="nothing")
     for c in cases:

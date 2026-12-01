@@ -181,11 +181,38 @@ def explain_product(request: ProductExplainRequest, db: Session = Depends(get_db
                                   source=source, usage=saved_usage(t, source, out.explanation))
 
 
+DRIVER_NAMES = {"new": "new-trade PnL", "carry": "carry (theta) PnL", "market": "market-move PnL",
+                "reset": "reset PnL", "total": "total PnL"}
+
+
+def page_context(request: AskRequest) -> str | None:
+    """Describe the page in our own words from validated values only - never pass the client's text through,
+    so a crafted 'focus' can't inject instructions into the prompt."""
+    f = request.focus
+    if f is None:
+        return None
+    if f.kind == "book" and f.name in repo_books():
+        where = f"the breakdown of book {f.name}"
+    elif f.kind == "product" and f.name in PRODUCTS:
+        where = f"the {f.name} product breakdown"
+    elif f.kind == "pnl" and f.name in DRIVER_NAMES:
+        where = f"the {DRIVER_NAMES[f.name]} breakdown"
+    else:
+        raise HTTPException(status_code=422, detail=f"Unknown {f.kind} '{f.name}'")
+    books = f" for books {', '.join(request.books)}" if request.books else ""
+    return f"They are on {where}{books}. Questions like 'this', 'it' or 'why is it so large' refer to that page."
+
+
+def repo_books() -> set[str]:
+    from app.risk_data import BOOKS
+    return set(BOOKS)
+
+
 @app.post("/ask", response_model=AskResponse)
 def ask(request: AskRequest, db: Session = Depends(get_db)):
     """Free-form question. Claude picks the tools; code runs them and checks every figure in the answer."""
     with audit.track("ask", request.question.strip()) as t:
-        r = answer_question(db, request.question.strip(), request.job_id)
+        r = answer_question(db, request.question.strip(), request.job_id, page=page_context(request))
     r.usage = saved_usage(t, r.source, r.answer, [c.name for c in r.tool_calls])
     return r
 
