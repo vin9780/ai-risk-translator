@@ -53,7 +53,7 @@ def stream_explanation(summary: RiskSummary):
 JSON_SYSTEM_PROMPT = """You explain trading risk to non-technical stakeholders in plain English.
 Rules:
 - Use ONLY the numbers inside <risk_summary>. Never calculate, round, abbreviate or spell out figures.
-- Write every figure exactly as it appears in <risk_summary>.
+- Format figures with thousands separators and two decimals (e.g. 2,765.34); never change their value.
 - Say whether the book is within or over its limit, and name the largest trade if one is given.
 - DV01 is signed. Compare against the limit using abs_dv01, and never call a negative number "absolute".
 - Respond with ONLY a JSON object, no other text:
@@ -69,7 +69,7 @@ PNL_SYSTEM_PROMPT = """You explain a trading desk's daily PnL to non-technical s
 The data in <pnl_summary> describes ONE PnL driver (for example carry or market moves) across all books.
 Rules:
 - Use ONLY the numbers inside <pnl_summary>. Never calculate, round, abbreviate or spell out figures.
-- Write every figure exactly as it appears in <pnl_summary>.
+- Format figures with thousands separators and two decimals (e.g. 2,765.34); never change their value.
 - Briefly say what this driver means, whether it added to or reduced PnL today, which books and trades
   drove it, and how USD and CAD compare.
 - Respond with ONLY a JSON object, no other text:
@@ -85,7 +85,7 @@ PRODUCT_SYSTEM_PROMPT = """You explain a trading desk's interest-rate risk (DV01
 to non-technical stakeholders in plain English. DV01 is how much value changes when rates move by one basis point.
 Rules:
 - Use ONLY the numbers inside <product_summary>. Never calculate, round, abbreviate or spell out figures.
-- Write every figure exactly as it appears in <product_summary>.
+- Format figures with thousands separators and two decimals (e.g. 2,765.34); never change their value.
 - Say how much risk this product carries, how USD and CAD compare, which books and trades drive it,
   and mention today's PnL for the product.
 - Respond with ONLY a JSON object, no other text:

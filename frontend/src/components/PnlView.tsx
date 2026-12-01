@@ -5,6 +5,7 @@ import { explainPnl, getPnlBreakdown } from "../api";
 import { fmt, withFlag } from "../format";
 import type { Book, Job, PnlBreakdown, PnlDriver, Trade } from "../types";
 import AiPanel from "./AiPanel";
+import AskPanel from "./AskPanel";
 
 const FIELD: Record<PnlDriver, keyof Trade> = {
   new: "pnl_new", carry: "pnl_carry", market: "pnl_market", reset: "pnl_reset", total: "pnl",
@@ -64,6 +65,7 @@ export default function PnlView({ driver, job, books }: {
           onExplain={() => explainPnl(driver, job.id, books)}
           hint={`Click Explain for a plain-English summary of ${s.component.toLowerCase()}: which books and trades drove it. Every figure is checked against the PnL engine.`}
         />
+        <AskPanel job={job} focus={{ kind: "pnl", name: driver }} books={books} />
       </div>
     </div>
   );

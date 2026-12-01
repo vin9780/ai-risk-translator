@@ -5,6 +5,7 @@ import { explainProduct, getProductBreakdown, getSummary } from "../api";
 import { fmt, withFlag } from "../format";
 import type { Book, Job, ProductBreakdown, SummaryRow, Trade } from "../types";
 import AiPanel from "./AiPanel";
+import AskPanel from "./AskPanel";
 
 const signed = { neg: (p: { value: number }) => p.value < 0, pos: (p: { value: number }) => p.value > 0 };
 
@@ -29,7 +30,7 @@ export default function ProductView({ product, job, books, onSelectBook }: {
     { field: "instrument", headerName: "Instrument", width: 140 },
     { field: "source_system", headerName: "Source", width: 105 },
     { field: "currency", headerName: "Ccy", width: 95, valueFormatter: (p) => (p.value ? withFlag(p.value) : "") },
-    { field: "notional", headerName: "Notional", type: "rightAligned", width: 130, valueFormatter: (p) => fmt(p.value, 0) },
+    { field: "notional", headerName: "Notional", type: "rightAligned", width: 130, valueFormatter: (p) => (p.value == null ? "" : fmt(p.value, 0)) },
     { field: "dv01", headerName: "DV01", type: "rightAligned", width: 115, cellClass: "strong",
       valueFormatter: (p) => fmt(p.value), cellClassRules: signed },
     { field: "pnl", headerName: "PnL", type: "rightAligned", flex: 1, minWidth: 110,
@@ -83,6 +84,7 @@ export default function ProductView({ product, job, books, onSelectBook }: {
           onExplain={() => explainProduct(product, job.id, books)}
           hint={`Click Explain for a plain-English summary of ${product} risk: which books and trades drive it. Every figure is checked against the risk engine.`}
         />
+        <AskPanel job={job} focus={{ kind: "product", name: product }} books={books} />
       </div>
     </div>
   );

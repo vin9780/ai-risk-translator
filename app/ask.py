@@ -67,11 +67,12 @@ FALLBACK = ("I couldn't give an answer I could verify against the risk data. "
 
 
 def answer_question(db: Session, question: str, job_id: str | None = None,
-                    create: Callable | None = None, trace: list | None = None) -> AskResponse:
+                    create: Callable | None = None, trace: list | None = None,
+                    page: str | None = None) -> AskResponse:
     """trace: if a list is passed (evals), every tool result is appended to it."""
     create = create or _client_create
     route = route_question(question)
-    system, tools = _cacheable_prefix(job_id)
+    system, tools = _cacheable_prefix(job_id, page)
     messages: list[dict] = [{"role": "user", "content": question}]
     calls: list[ToolCall] = []
     facts: list = []              # every tool result, used to check the final answer
@@ -132,7 +133,7 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
     return AskResponse(question=question, answer=FALLBACK, tool_calls=calls, source="fallback")
 
 
-def _cacheable_prefix(job_id: str | None) -> tuple[list[dict], list[dict]]:
+def _cacheable_prefix(job_id: str | None, page: str | None = None) -> tuple[list[dict], list[dict]]:
     """Tools + system prompt are identical on every call (about 6K tokens), so they're marked for prompt
     caching: later calls read them from cache at a tenth of the input price. The per-request part (which
     job the trader is viewing) goes AFTER the cached block so it doesn't break the cache."""
@@ -140,8 +141,9 @@ def _cacheable_prefix(job_id: str | None) -> tuple[list[dict], list[dict]]:
     system = [{"type": "text", "text": SYSTEM_PROMPT}]
     if USE_PROMPT_CACHE:
         system[0]["cache_control"] = {"type": "ephemeral"}      # caches everything up to here: tools + system
-    if job_id:
-        system.append({"type": "text", "text": f"The trader is currently looking at job_id {job_id}."})
+    if job_id or page:
+        where = f"The trader is currently looking at job_id {job_id}." if job_id else ""
+        system.append({"type": "text", "text": f"{where} {page or ''}".strip()})
     return system, tools
 
 

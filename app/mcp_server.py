@@ -80,6 +80,37 @@ def get_product_summary(job_id: str, product: str) -> dict:
 
 
 @mcp.tool(annotations=READ_ONLY)
+def get_trader_activity(trader: str, job_id: str | None = None) -> dict:
+    """One trader's trades, books, DV01 and today's PnL by driver (name matched loosely)."""
+    return _call("get_trader_activity", trader=trader, job_id=job_id)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_attention_items(job_id: str | None = None) -> dict:
+    """What needs attention: breaches, warnings, new breaches since the close, big moves, biggest losers."""
+    return _call("get_attention_items", job_id=job_id)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_desk_comparison() -> dict:
+    """All desks side by side with DV01, PnL by driver, breaches, and rankings computed by code."""
+    return _call("get_desk_comparison")
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_top_trades(ranking: Literal["losers", "winners", "largest_risk"], job_id: str | None = None, n: int = 5) -> dict:
+    """Trades ranked by today's PnL (losers/winners) or by absolute DV01 (largest_risk)."""
+    return _call("get_top_trades", ranking=ranking, job_id=job_id, n=n)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_counterparty_exposure(counterparty: str | None = None, job_id: str | None = None,
+                              source_system: str | None = None) -> dict:
+    """Exposure by counterparty (summary, or one counterparty's trades), optionally by source system."""
+    return _call("get_counterparty_exposure", counterparty=counterparty, job_id=job_id, source_system=source_system)
+
+
+@mcp.tool(annotations=READ_ONLY)
 def get_trade(trade_id: str) -> dict:
     """All details of one trade by ID (e.g. T013)."""
     return _call("get_trade", trade_id=trade_id)

@@ -118,6 +118,66 @@ TOOLS = [
         },
     },
     {
+        "name": "get_trader_activity",
+        "description": "Everything one trader did and holds: their trades (with book, instrument, currency, DV01 and "
+                       "today's PnL), totals by book, total DV01, today's PnL split into new trades, carry, market "
+                       "moves and resets, and how many trades they booked today. The name is matched loosely "
+                       "('A.patel' = 'A. Patel'). Use for any question about a trader or a person's activity.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "trader": {"type": "string", "description": "Trader name, e.g. A. Patel"},
+                "job_id": {"type": "string", "description": "Optional: limit to one job"},
+            },
+            "required": ["trader"],
+        },
+    },
+    {
+        "name": "get_attention_items",
+        "description": "What needs attention right now: books in breach (and by how much), books above their "
+                       "warning level, NEW breaches since the previous close, the biggest risk moves since the "
+                       "close, and the biggest losing trades today. Use for 'what should I worry about', 'any "
+                       "problems today', 'what needs my attention'. job_id is optional (omit for all desks).",
+        "input_schema": {"type": "object", "properties": {"job_id": {"type": "string"}}},
+    },
+    {
+        "name": "get_desk_comparison",
+        "description": "Compare all desks (jobs) side by side: display name, region, total DV01, today's PnL and its "
+                       "drivers, number of books in breach or above warning, plus rankings computed by code "
+                       "(most profitable, biggest loss, most risk). Use for 'which desk made the most money', "
+                       "'compare Toronto and London', 'which desk has the most risk'.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_top_trades",
+        "description": "Rank trades by today's PnL or by DV01 risk: 'losers' (most negative PnL), 'winners' (most "
+                       "positive PnL) or 'largest_risk' (largest absolute DV01). Optional job_id; n up to 10.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "ranking": {"type": "string", "enum": ["losers", "winners", "largest_risk"]},
+                "job_id": {"type": "string"},
+                "n": {"type": "integer", "minimum": 1, "maximum": 10},
+            },
+            "required": ["ranking"],
+        },
+    },
+    {
+        "name": "get_counterparty_exposure",
+        "description": "Business with counterparties (the firms we trade with) and by source system (MUREX, "
+                       "CALYPSO, FIS). With no counterparty: a summary per counterparty (trade count, notional, "
+                       "DV01, PnL). With a counterparty: its trades. Optional job_id and source_system filters. "
+                       "Names are matched loosely.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "counterparty": {"type": "string"},
+                "job_id": {"type": "string"},
+                "source_system": {"type": "string"},
+            },
+        },
+    },
+    {
         "name": "get_trade",
         "description": "All details of one trade by its ID (e.g. T013): book, instrument, trader, counterparty, "
                        "currency, notional, DV01 and today's PnL by driver.",
@@ -275,6 +335,139 @@ def _what_if(db: Session, job_id: str, bp: float) -> dict:
         raise ToolError(str(e))
 
 
+def _name_key(name: str) -> str:
+    return "".join(ch for ch in name.lower() if ch.isalpha())          # "A.patel" -> "apatel"
+
+
+def _trader(db: Session, trader: str, job_id: str | None = None) -> dict:
+    if job_id:
+        _check_job(db, job_id)
+        _, trades = services.select(db, job_id, None)
+    else:
+        trades = repo.load_trades(db)
+    names = sorted({t.trader for t in trades if t.trader})
+    match = [n for n in names if _name_key(n) == _name_key(trader)]
+    if not match:
+        raise ToolError(f"No trader called '{trader}'" + (f" in job {job_id}" if job_id else "")
+                        + f". Traders: {', '.join(names)}")
+    name = match[0]
+    mine = sorted((t for t in trades if t.trader == name), key=lambda t: abs(t.pnl), reverse=True)
+
+    def total(field: str, ts=mine) -> float:
+        return round(sum(getattr(t, field) for t in ts), 2)
+
+    books = sorted({t.book for t in mine})
+    return {
+        "trader": name, "job_id": job_id, "trade_count": len(mine),
+        "new_trades_booked_today": sum(1 for t in mine if t.pnl_new != 0),
+        "dv01_total": total("dv01"),
+        "pnl_today": {"total": total("pnl"), "new_trades": total("pnl_new"), "carry": total("pnl_carry"),
+                      "market_moves": total("pnl_market"), "resets": total("pnl_reset")},
+        "by_book": [{"book": b, "trade_count": sum(t.book == b for t in mine),
+                     "dv01": total("dv01", [t for t in mine if t.book == b]),
+                     "pnl": total("pnl", [t for t in mine if t.book == b])} for b in books],
+        "trades": [{"trade_id": t.trade_id, "book": t.book, "instrument": t.instrument, "currency": t.currency,
+                    "dv01": t.dv01, "pnl": t.pnl} for t in mine[:15]],
+    }
+
+
+def _scope(db: Session, job_id: str | None):
+    """Trades for one job, or all desks."""
+    if job_id:
+        _check_job(db, job_id)
+        return services.select(db, job_id, None)[1]
+    return repo.load_trades(db)
+
+
+def _attention(db: Session, job_id: str | None = None) -> dict:
+    from app.snapshots import PREVIOUS_CLOSE, compare, list_snapshots
+    jobs = [job_id] if job_id else [j.id for j in repo.list_jobs(db)]
+    if job_id:
+        _check_job(db, job_id)
+    prev = next((x["snapshot_id"] for x in list_snapshots(db) if x["label"] == PREVIOUS_CLOSE), None)
+    breaches, warnings, new_breaches, moves = [], [], [], []
+    for j in jobs:
+        for b in _job_risk(db, j)["books"]:
+            if b["breach"]:
+                breaches.append({"book": b["book"], "dv01_total": b["dv01_total"], "dv01_limit": b["dv01_limit"],
+                                 "over_by": b["over_by"]})
+            elif b["warning_status"].startswith("above warning"):
+                warnings.append({"book": b["book"], "abs_dv01": b["abs_dv01"], "warning_level": b["warning_level"]})
+        if prev is not None:
+            c = compare(db, j, prev)
+            new_breaches += c["new_breaches"]
+            moves += [{"book": b["book"], "change_since_close": b["change"]} for b in c["books"]]
+    moves.sort(key=lambda m: abs(m["change_since_close"]), reverse=True)
+    losers = _top(db, "losers", job_id, 3)["trades"]
+    return {"scope": job_id or "all desks", "books_in_breach": breaches, "breach_count": len(breaches),
+            "books_above_warning": warnings, "new_breaches_since_close": new_breaches,
+            "biggest_risk_moves_since_close": moves[:3], "biggest_losing_trades_today": losers}
+
+
+def _desks(db: Session) -> dict:
+    rows = []
+    for j in repo.list_jobs(db):
+        risk = _job_risk(db, j.id)
+        trades = services.select(db, j.id, None)[1]
+        rows.append({
+            "job_id": j.id, "name": j.name, "region": j.region, "dv01_total": risk["job_dv01_total"],
+            "abs_dv01": abs(risk["job_dv01_total"]), "pnl_total": risk["job_pnl_total"],
+            "pnl_new_trades": round(sum(t.pnl_new for t in trades), 2),
+            "pnl_carry": round(sum(t.pnl_carry for t in trades), 2),
+            "pnl_market_moves": round(sum(t.pnl_market for t in trades), 2),
+            "pnl_resets": round(sum(t.pnl_reset for t in trades), 2),
+            "books_in_breach": risk["breach_count"],
+            "books_above_warning": sum(b["warning_status"].startswith("above warning") for b in risk["books"]),
+        })
+    return {"desks": rows,
+            "most_profitable": max(rows, key=lambda r: r["pnl_total"])["name"],
+            "biggest_loss": min(rows, key=lambda r: r["pnl_total"])["name"],
+            "most_risk": max(rows, key=lambda r: r["abs_dv01"])["name"]}
+
+
+def _top(db: Session, ranking: str, job_id: str | None = None, n: int = 5) -> dict:
+    if ranking not in ("losers", "winners", "largest_risk"):
+        raise ToolError("ranking must be losers, winners or largest_risk")
+    n = max(1, min(int(n), 10))
+    trades = _scope(db, job_id)
+    key = {"losers": lambda t: t.pnl, "winners": lambda t: -t.pnl, "largest_risk": lambda t: -abs(t.dv01)}[ranking]
+    picked = sorted(trades, key=key)[:n]
+    return {"ranking": ranking, "scope": job_id or "all desks", "trades": [
+        {"trade_id": t.trade_id, "book": t.book, "trader": t.trader, "instrument": t.instrument,
+         "counterparty": t.counterparty, "currency": t.currency, "dv01": t.dv01, "pnl": t.pnl} for t in picked]}
+
+
+def _counterparty(db: Session, counterparty: str | None = None, job_id: str | None = None,
+                  source_system: str | None = None) -> dict:
+    trades = _scope(db, job_id)
+    if source_system:
+        systems = sorted({t.source_system for t in trades})
+        match = [x for x in systems if x.lower() == source_system.strip().lower()]
+        if not match:
+            raise ToolError(f"Unknown source system '{source_system}'. Systems: {', '.join(systems)}")
+        trades = [t for t in trades if t.source_system == match[0]]
+
+    def summary(ts) -> dict:
+        return {"trade_count": len(ts), "notional_total": round(sum(t.notional for t in ts), 2),
+                "dv01_total": round(sum(t.dv01 for t in ts), 2), "pnl_total": round(sum(t.pnl for t in ts), 2)}
+
+    names = sorted({t.counterparty for t in trades if t.counterparty})
+    scope = {"scope": job_id or "all desks", "source_system": source_system}
+    if not counterparty:
+        rows = [{"counterparty": c, **summary([t for t in trades if t.counterparty == c])} for c in names]
+        rows.sort(key=lambda r: r["notional_total"], reverse=True)
+        return {**scope, "counterparties": rows, **{f"all_{k}": v for k, v in summary(trades).items()}}
+    match = [c for c in names if _name_key(counterparty) in _name_key(c)]
+    if not match:
+        raise ToolError(f"No counterparty matching '{counterparty}'. Counterparties: {', '.join(names)}")
+    mine = [t for t in trades if t.counterparty == match[0]]
+    return {**scope, "counterparty": match[0], **summary(mine),
+            "books": sorted({t.book for t in mine}),
+            "trades": [{"trade_id": t.trade_id, "book": t.book, "instrument": t.instrument, "currency": t.currency,
+                        "notional": t.notional, "dv01": t.dv01, "pnl": t.pnl}
+                       for t in sorted(mine, key=lambda t: t.notional, reverse=True)[:15]]}
+
+
 def _trade(db: Session, trade_id: str) -> dict:
     t = repo.get_trade(db, trade_id)
     if t is None:
@@ -292,6 +485,11 @@ HANDLERS = {
     "list_snapshots": lambda db: _snapshots(db),
     "compare_risk": _compare,
     "what_if_rate_move": _what_if,
+    "get_trader_activity": _trader,
+    "get_attention_items": _attention,
+    "get_desk_comparison": lambda db: _desks(db),
+    "get_top_trades": _top,
+    "get_counterparty_exposure": _counterparty,
     "get_trade": _trade,
 }
 assert set(HANDLERS) == {t["name"] for t in TOOLS}, "every tool schema needs a handler"
