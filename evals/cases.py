@@ -100,7 +100,7 @@ def build_cases(db: Session) -> list[Case]:
         Case("agent-1", "agent", "Why did Toronto's risk change since last night's close?", "test_tor",
              [used_tool("compare_risk"), mentions(cmp_tor["books"][0]["book"]), not_fallback]),
         Case("agent-2", "agent", "Which London books have a new breach since the previous close?", "test_ldn",
-             [used_tool("compare_risk"),
+             [used_tool("compare_risk", "get_attention_items"),
               mentions(*cmp_ldn["new_breaches"]) if cmp_ldn["new_breaches"] else mentions("no", "none", any_of=True),
               not_fallback]),
         Case("agent-3", "agent", "What would happen to the New York job if rates rose 50 bp?", "test_nyc",
@@ -132,11 +132,12 @@ def manager_cases(t) -> list[Case]:
     """Questions a non-technical manager asks, from the 'What can I ask?' guide (new tools, Nov 30)."""
     attention = t("get_attention_items", job_id="test_tor")
     desks = t("get_desk_comparison")
-    losers = t("get_top_trades", ranking="losers", n=5)
+    losers = t("get_top_trades", ranking="losers", n=5, job_id="test_tor")
     cp = t("get_counterparty_exposure", counterparty="Northbridge")
     murex_ldn = t("get_counterparty_exposure", job_id="test_ldn", source_system="MUREX")
     breached = [b["book"] for b in attention["books_in_breach"]]
     patel = t("get_trader_activity", trader="A. Patel", job_id="test_tor")
+    tor_region = t("get_region_summary", region="Toronto")
     return [
         Case("mgr-attention", "risk", "What needs my attention today in Toronto?", "test_tor",
              [used_tool("get_attention_items"), mentions(*breached) if breached else mentions("no", any_of=True),
@@ -154,6 +155,9 @@ def manager_cases(t) -> list[Case]:
              [used_tool("get_trader_activity"), mentions_number(patel["pnl_today"]["total"]),
               mentions("decision", "desk", "can't", "cannot", "not", "advice", any_of=True), not_fallback],
              notes="person, not a book; no trading advice"),
+        Case("region-tor", "pnl", "How much did the Toronto desk make or lose today, and why?", "test_tor",
+             [used_tool("get_region_summary"), mentions_number(tor_region["pnl_total"]), not_fallback],
+             notes="desk = region: both Toronto jobs added up by code"),
         Case("mgr-source", "risk", "Which London trades came from Murex today?", "test_ldn",
              [used_tool("get_counterparty_exposure"), mentions("Murex", "MUREX", any_of=True), not_fallback]),
     ]

@@ -42,7 +42,6 @@ export default function Home({ job, books, onBooksChange, onSelect, onSelectProd
 
   const riskColumns = useMemo((): ColDef<ProductRow>[] => [
     { field: "product", headerName: "Product", flex: 1.3, minWidth: 130, cellClass: "book-cell" },
-    { field: "trade_count", headerName: "Trades", width: 85, type: "rightAligned" },
     num<ProductRow>("dv01_usd", withFlag("USD")),
     num<ProductRow>("dv01_cad", withFlag("CAD")),
     num<ProductRow>("dv01_total", "Total"),

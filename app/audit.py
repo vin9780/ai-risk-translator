@@ -104,7 +104,9 @@ def save(t: Tracker, outcome: str, answer: str, tools: list[str] | None = None) 
     models = s.pop("models")
     try:
         with SessionLocal() as db:
-            db.add(LlmRequestRow(id=t.request_id, endpoint=t.endpoint, subject=t.subject, answer=answer[:4000],
+            from app.auth import current_username
+            db.add(LlmRequestRow(id=t.request_id, endpoint=t.endpoint, username=current_username.get(),
+                                 subject=t.subject, answer=answer[:4000],
                                  outcome=outcome, tools=json.dumps(tools or []), claude_calls=s["claude_calls"],
                                  input_tokens=s["input_tokens"], output_tokens=s["output_tokens"],
                                  cache_read_tokens=s["cache_read_tokens"], cache_write_tokens=s["cache_write_tokens"],

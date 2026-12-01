@@ -2,7 +2,7 @@
 from sqlalchemy.orm import Session
 
 from app import repository as repo
-from app.models import Book, RiskSummary, Trade
+from app.models import Book, RegionJob, RegionSummary, RiskSummary, Trade
 from app.risk_data import WARNINGS, largest_risk, warning_status
 
 
@@ -42,3 +42,25 @@ def select(db: Session, job: str, books: list[Book] | None) -> tuple[list[str], 
     if outside:
         raise BookSelectionError(f"Books {outside} are not in job {job}")
     return chosen, repo.load_trades(db, chosen)
+
+
+def region_summaries(db: Session) -> list[RegionSummary]:
+    """Roll each region (desk) up over all of its jobs, in job order. Code adds the totals;
+    limits stay per book, so a region reports how many books are in breach, not a limit of its own."""
+    from app.risk_data import risk_matrix
+    limits = repo.limits(db)
+    regions: dict[str, list[tuple[RegionJob, list[Trade]]]] = {}
+    for job in repo.list_jobs(db):
+        books, trades = select(db, job.id, None)
+        rows, total = risk_matrix(trades, limits, books)
+        regions.setdefault(job.region, []).append((RegionJob(
+            job_id=job.id, name=job.name, dv01_total=total.dv01_total, pnl_total=total.pnl_total,
+            breaches=sum(r.breach for r in rows), trade_count=len(trades)), trades))
+    out = []
+    for region, items in regions.items():
+        trades = [t for _, ts in items for t in ts]
+        out.append(RegionSummary(
+            region=region, job_count=len(items), jobs=[j for j, _ in items],
+            dv01_total=round(sum(t.dv01 for t in trades), 2), pnl_total=round(sum(t.pnl for t in trades), 2),
+            breaches=sum(j.breaches for j, _ in items), trade_count=len(trades)))
+    return out

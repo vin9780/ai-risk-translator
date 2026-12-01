@@ -5,6 +5,8 @@ import Home from "./components/Home";
 import BookView from "./components/BookView";
 import PnlView from "./components/PnlView";
 import ProductView from "./components/ProductView";
+import UserMenu from "./components/UserMenu";
+import { AUTH_ENABLED } from "./auth";
 
 type View =
   | { kind: "jobs" }
@@ -38,6 +40,7 @@ export default function App() {
         <span className="subtitle">
           {job && view.kind !== "jobs" ? `${job.name} · ${job.region} · ` : ""}{label(view)}
         </span>
+        {AUTH_ENABLED && <UserMenu />}
       </header>
       <main>
         {previous && (

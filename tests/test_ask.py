@@ -124,14 +124,14 @@ def test_step_limit_stops_endless_tool_calls():
 
 def test_every_tool_runs_against_the_database():
     with SessionLocal() as db:
-        assert run_tool(db, "list_jobs", {})["job_count"] == 3
+        assert run_tool(db, "list_jobs", {})["job_count"] == 4
         assert len(run_tool(db, "get_job_risk", {"job_id": "test_tor"})["books"]) == 4
         assert run_tool(db, "get_pnl_breakdown", {"job_id": "test_nyc", "driver": "carry"})["top_trades"]
         assert run_tool(db, "get_trade", {"trade_id": "T001"})["trade_id"] == "T001"
     assert {t["name"] for t in TOOLS} == {"list_jobs", "get_job_risk", "get_book_detail", "get_pnl_breakdown",
                                           "get_product_summary", "search_policies", "list_snapshots",
                                           "compare_risk", "what_if_rate_move", "get_trader_activity", "get_attention_items",
-                                          "get_desk_comparison", "get_top_trades", "get_counterparty_exposure", "get_trade"}
+                                          "get_desk_comparison", "get_region_summary", "get_top_trades", "get_counterparty_exposure", "get_trade"}
 
 
 def test_ask_endpoint(monkeypatch):
@@ -269,3 +269,29 @@ def test_detected_trader_reaches_the_prompt():
         return reply(text("A. Patel's trades are listed."))
     ask(spy, "what is the A.patel start of day to end of day PnL?")
     assert "trader A. Patel" in calls[0]["system"][1]["text"]
+
+
+def test_my_limit_without_a_book_is_flagged_by_code():
+    from app.ask import unnamed_book
+    with SessionLocal() as db:
+        assert "ask_user" in unnamed_book(db, "Can I raise my limit for a few days?", None)
+        assert unnamed_book(db, "Can I raise my limit on TOR_FX?", None) is None
+        assert unnamed_book(db, "Can I raise my limit?", "The trader is viewing book TOR_FX.") is None
+
+
+def test_ranking_questions_get_a_tool_hint():
+    from app.ask import ranking_hint
+    assert "get_top_trades" in ranking_hint("What were our 5 biggest losing trades today?")
+    assert "get_top_trades" in ranking_hint("Show me the top 3 trades by risk")
+    assert ranking_hint("Is TOR_FX over its limit?") is None
+    assert ranking_hint("Which new trades moved our risk the most?") is None   # a compare question, not a ranking
+
+
+def test_region_with_several_jobs_is_flagged_by_code():
+    from app.ask import entities_in
+    with SessionLocal() as db:
+        note = entities_in(db, "How much did the Toronto desk make today?")
+        assert "get_region_summary" in note and "test_tor2" in note
+        assert "get_region_summary" in entities_in(db, "What's the total PnL for all of Toronto?")
+        assert entities_in(db, "Which Toronto book has the most headroom?") is None   # the job on screen
+        assert entities_in(db, "How much did the London desk make today?") is None    # one job: nothing to roll up

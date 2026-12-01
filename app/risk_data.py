@@ -10,7 +10,10 @@ JOBS = {
     "test_tor": {"region": "Toronto", "books": ["TOR_RATES", "TOR_CREDIT", "TOR_FX", "TOR_MMKT"]},
     "test_nyc": {"region": "New York", "books": ["NYC_RATES", "NYC_CREDIT", "NYC_FX", "NYC_MMKT"]},
     "test_ldn": {"region": "London", "books": ["LDN_RATES", "LDN_CREDIT", "LDN_FX", "LDN_MMKT"]},
+    # A second Toronto job: a region (desk) can hold several jobs, and region totals add them up.
+    "test_tor2": {"region": "Toronto", "books": ["TOR2_RATES", "TOR2_CREDIT", "TOR2_FX", "TOR2_MMKT"]},
 }
+BASE_JOBS = ["test_tor", "test_nyc", "test_ldn"]     # the original 72 trades are spread over these only
 BOOKS: list[str] = list(get_args(Book))
 JOB_OF_BOOK = {b: job for job, cfg in JOBS.items() for b in cfg["books"]}
 
@@ -60,6 +63,7 @@ TRADERS = {   # per job, fictional
     "test_tor": ["A. Patel", "M. Chen", "S. Okafor", "L. Moreau"],
     "test_nyc": ["R. Singh", "J. Walsh", "D. Alvarez", "K. Brooks"],
     "test_ldn": ["E. Hughes", "P. Rossi", "N. Adeyemi", "C. Fischer"],
+    "test_tor2": ["R. Gupta", "T. Nguyen", "B. Kowalski", "F. Haddad"],
 }
 PNL_COMPONENTS = {
     "pnl_new": "New trades",
@@ -70,19 +74,23 @@ PNL_COMPONENTS = {
 COUNTERPARTIES = ["Northbridge Bank", "Lakeshore Capital", "Maple Ridge AM", "Harbour Point LLP", "Granite Securities"]
 
 
-def generate_trades(n: int) -> list[Trade]:
-    """n synthetic trades, spread evenly across the jobs."""
-    job_ids = list(JOBS)
+def generate_trades(n: int, job_ids: list[str] | None = None, start: int = 1,
+                    rng: random.Random | None = None) -> list[Trade]:
+    """n synthetic trades, spread evenly across the jobs (default: the original three, so their trades never
+    change when a job is added). New jobs get their own seeded generator and trade IDs after the existing ones."""
+    job_ids = job_ids or BASE_JOBS
+    random_ = rng or random
     trades = []
-    for i in range(1, n + 1):
-        book = random.choice(JOBS[job_ids[(i - 1) % len(job_ids)]]["books"])
+    for k in range(n):
+        i = start + k
+        book = random_.choice(JOBS[job_ids[k % len(job_ids)]]["books"])
         trades.append(
             Trade(
                 trade_id=f"T{i:03d}",
                 book=book,
-                instrument=random.choice(INSTRUMENTS[book_type(book)]),
-                notional=round(random.uniform(1_000_000, 50_000_000), 2),
-                dv01=round(random.uniform(-5000, 5000) * DV01_SCALE[book_type(book)], 2),
+                instrument=random_.choice(INSTRUMENTS[book_type(book)]),
+                notional=round(random_.uniform(1_000_000, 50_000_000), 2),
+                dv01=round(random_.uniform(-5000, 5000) * DV01_SCALE[book_type(book)], 2),
                 **_trade_details(i, book),
             )
         )

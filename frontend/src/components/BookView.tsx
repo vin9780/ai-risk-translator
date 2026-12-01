@@ -74,7 +74,7 @@ export default function BookView({ book, job }: { book: Book; job: Job }) {
           onExplain={() => explain(book)}
           hint="Click Explain for a plain-English summary. Numbers come from the risk engine; Claude only explains them."
         />
-        <AskPanel job={job} focus={{ kind: "book", name: book }} books={[book]} />
+        <AskPanel job={job} focus={{ kind: "book", name: book }} books={[book]} trades={trades} />
       </div>
     </div>
   );

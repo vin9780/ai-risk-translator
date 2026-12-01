@@ -98,6 +98,12 @@ def get_desk_comparison() -> dict:
 
 
 @mcp.tool(annotations=READ_ONLY)
+def get_region_summary(region: str | None = None) -> dict:
+    """One region (desk) rolled up over all its jobs: DV01, PnL by driver, breaches, each job's share."""
+    return _call("get_region_summary", region=region)
+
+
+@mcp.tool(annotations=READ_ONLY)
 def get_top_trades(ranking: Literal["losers", "winners", "largest_risk"], job_id: str | None = None, n: int = 5) -> dict:
     """Trades ranked by today's PnL (losers/winners) or by absolute DV01 (largest_risk)."""
     return _call("get_top_trades", ranking=ranking, job_id=job_id, n=n)

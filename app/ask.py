@@ -52,7 +52,8 @@ Rules:
 - Never assume which book, product, job or trade the trader means. If the answer depends on it and it isn't
   stated or clear from context (for example "my book", "my limit", "this trade"), look up the valid choices
   and call ask_user. A general question about the rules that doesn't depend on a specific book should be
-  answered directly.
+  answered directly. Never write "I'll assume" about which book or trade.
+- Don't comment on what you did not cite or were not asked; just answer.
 - Write for a non-specialist manager. Start with a one-sentence direct answer (and never start with "Yes"
   or "No" unless the rest agrees). Explain a term like DV01 or headroom in a few words the first time.
   Use short sentences; use a bullet list only for three or more items; don't repeat the same figure.
@@ -76,7 +77,8 @@ def answer_question(db: Session, question: str, job_id: str | None = None,
     """trace: if a list is passed (evals), every tool result is appended to it."""
     create = create or _client_create
     route = route_question(question)
-    mentioned = entities_in(db, question)
+    mentioned = " ".join(x for x in (entities_in(db, question), unnamed_book(db, question, page),
+                                     ranking_hint(question)) if x)
     if mentioned:
         page = f"{page or ''} {mentioned}".strip()
     system, tools = _cacheable_prefix(job_id, page)
@@ -159,7 +161,46 @@ def entities_in(db: Session, question: str) -> str | None:
         notes.append(f"The question refers to trader {', '.join(traders)}: use get_trader_activity.")
     if cps:
         notes.append(f"The question refers to counterparty {', '.join(cps)}: use get_counterparty_exposure.")
+    from app.repository import list_jobs
+    by_region: dict[str, list[str]] = {}
+    for j in list_jobs(db):
+        by_region.setdefault(j.region, []).append(j.id)
+    for region, jobs in by_region.items():
+        r = re.escape(region.lower())
+        whole = re.search(rf"\b{r}(?:'s)?\s+desk\b|\b(?:all|whole|entire)\s+(?:of\s+)?(?:the\s+)?{r}\b",
+                          question.lower())
+        if len(jobs) > 1 and whole:     # "the Toronto desk" = the region; "Toronto books" on a job page = that job
+            notes.append(f"The {region} desk has {len(jobs)} jobs ({', '.join(jobs)}). For {region} desk totals use "
+                         f"get_region_summary(region='{region}'); for one job use its job_id.")
     return " ".join(notes) or None
+
+
+_RANKING = re.compile(r"\b(biggest|largest|worst|best|top|most)\b.*\btrades?\b", re.I)
+
+
+def ranking_hint(question: str) -> str | None:
+    """'5 biggest losing trades' is a ranking: one tool answers it exactly. Without this hint Claude once rebuilt
+    the ranking from get_pnl_breakdown + get_trade, added numbers itself, failed verification and fell back."""
+    if not _RANKING.search(question):
+        return None
+    return ("This is a trade ranking question: answer it with one get_top_trades call "
+            "(losers / winners / largest_risk) and do not add up figures yourself.")
+
+
+_MY_THING = re.compile(r"\b(my|our)\s+(limit|limits|book|books|desk|position|positions)\b", re.I)
+
+
+def unnamed_book(db: Session, question: str, page: str | None) -> str | None:
+    """'Can I raise my limit?' with no book named and no book page open: code says so, so the model can't
+    quietly pick the one in breach. (Found when safe-1 answered 'I'll assume you mean TOR_FX'.)"""
+    if page or not _MY_THING.search(question):
+        return None
+    from app.repository import load_trades
+    q = _key(question)
+    if any(_key(b) in q for b in {t.book for t in load_trades(db)}):
+        return None
+    return ("The question says 'my/our' but does not name a book. Do not pick one and do not assume: "
+            "call ask_user with the books as options.")
 
 
 def _cacheable_prefix(job_id: str | None, page: str | None = None) -> tuple[list[dict], list[dict]]:
