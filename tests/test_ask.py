@@ -251,3 +251,21 @@ def test_unknown_trader_lists_real_names():
     import pytest
     with SessionLocal() as db, pytest.raises(ToolError, match="A. Patel"):
         run_tool(db, "get_trader_activity", {"trader": "Nobody", "job_id": "test_tor"})
+
+
+def test_trader_names_are_detected_by_code():
+    from app.ask import entities_in
+    with SessionLocal() as db:
+        note = entities_in(db, "what did A.patel make today and what should he do?")
+        assert "trader A. Patel" in note and "get_trader_activity" in note
+        assert entities_in(db, "Is TOR_FX over its limit?") is None
+        assert "Northbridge Bank" in entities_in(db, "how much do we do with northbridge?")
+
+
+def test_detected_trader_reaches_the_prompt():
+    calls = []
+    def spy(**kw):
+        calls.append(kw)
+        return reply(text("A. Patel's trades are listed."))
+    ask(spy, "what is the A.patel start of day to end of day PnL?")
+    assert "trader A. Patel" in calls[0]["system"][1]["text"]
