@@ -1,7 +1,7 @@
 // Mirrors the Pydantic models in app/models.py
 // Book names come from the backend (e.g. TOR_RATES); each belongs to one job.
 export type Book = string;
-export type JobId = "test_tor" | "test_nyc" | "test_ldn";
+export type JobId = "test_tor" | "test_nyc" | "test_ldn" | "test_tor2";
 
 export interface Job {
   id: JobId;          // stable key
@@ -169,4 +169,15 @@ export interface AskResponse {
 export interface AskFocus {
   kind: "book" | "product" | "pnl";
   name: string;
+}
+
+/** A region (desk) rolls up all of its jobs; totals come from the backend. */
+export interface RegionSummary {
+  region: string;
+  job_count: number;
+  jobs: { job_id: JobId; name: string; dv01_total: number; pnl_total: number; breaches: number; trade_count: number }[];
+  dv01_total: number;
+  pnl_total: number;
+  breaches: number;
+  trade_count: number;
 }

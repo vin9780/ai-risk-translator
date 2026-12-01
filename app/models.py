@@ -7,8 +7,9 @@ Book = Literal[
     "TOR_RATES", "TOR_CREDIT", "TOR_FX", "TOR_MMKT",
     "NYC_RATES", "NYC_CREDIT", "NYC_FX", "NYC_MMKT",
     "LDN_RATES", "LDN_CREDIT", "LDN_FX", "LDN_MMKT",
+    "TOR2_RATES", "TOR2_CREDIT", "TOR2_FX", "TOR2_MMKT",
 ]
-JobId = Literal["test_tor", "test_nyc", "test_ldn"]
+JobId = Literal["test_tor", "test_nyc", "test_ldn", "test_tor2"]
 
 
 class Usage(BaseModel):
@@ -268,3 +269,24 @@ class AskResponse(BaseModel):
 
 class SnapshotRequest(BaseModel):
     label: str = Field(min_length=2, max_length=40)
+
+
+class RegionJob(BaseModel):
+    job_id: str
+    name: str
+    dv01_total: float
+    pnl_total: float
+    breaches: int
+    trade_count: int
+
+
+class RegionSummary(BaseModel):
+    """A region (desk) rolls up every job in it. Totals are added up by code; limits stay per book,
+    so a region has a breach count but no limit of its own."""
+    region: str
+    job_count: int
+    jobs: list[RegionJob]
+    dv01_total: float
+    pnl_total: float
+    breaches: int
+    trade_count: int

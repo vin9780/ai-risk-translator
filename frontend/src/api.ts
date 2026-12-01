@@ -1,7 +1,15 @@
-import type { AskFocus, AskResponse, Book, ExplainResponse, Job, JobId, JobRenameRecord, PnlBreakdown, PnlDriver, PnlExplainResponse, ProductBreakdown, ProductExplainResponse, RiskSummary, SummaryResponse, Trade } from "./types";
+import { accessToken, sessionExpired } from "./auth";
+import type { AskFocus, AskResponse, Book, ExplainResponse, Job, JobId, JobRenameRecord, PnlBreakdown, PnlDriver, PnlExplainResponse, ProductBreakdown, ProductExplainResponse, RiskSummary, SummaryResponse, Trade, RegionSummary } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, init);
+  const token = accessToken();
+  const headers = new Headers(init?.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const res = await fetch(`/api${path}`, { ...init, headers });
+  if (res.status === 401) {
+    sessionExpired();                                   // send the user back to sign in
+    throw new Error("Your session has expired. Please sign in again.");
+  }
   if (!res.ok) {
     // Show FastAPI's message ("A reason is required...") instead of just the status code.
     const body = await res.json().catch(() => null);
@@ -17,6 +25,7 @@ const scope = (job: JobId, books: Book[]) =>
   new URLSearchParams([["job", job], ...books.map((b) => ["books", b])]).toString();
 
 export const getJobs = () => request<Job[]>("/jobs");
+export const getRegions = () => request<RegionSummary[]>("/regions");
 
 export const getSummary = (job: JobId, books: Book[]) => request<SummaryResponse>(`/summary?${scope(job, books)}`);
 

@@ -93,6 +93,7 @@ class LlmRequestRow(Base):
     __tablename__ = "llm_requests"
     id: Mapped[str] = mapped_column(String(12), primary_key=True)
     endpoint: Mapped[str] = mapped_column(String(30), index=True)          # ask, explain, explain_pnl, ...
+    username: Mapped[str] = mapped_column(String(120), default="", index=True)   # who asked (Cognito user)
     subject: Mapped[str] = mapped_column(String(500))                       # the question or what was explained
     answer: Mapped[str] = mapped_column(Text)
     outcome: Mapped[str] = mapped_column(String(15), index=True)           # claude, claude_retry, fallback, ...

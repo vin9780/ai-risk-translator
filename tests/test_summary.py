@@ -100,9 +100,9 @@ def test_pnl_context_top_contributors_sorted():
 
 
 # ---------- jobs and the book dropdown ----------
-def test_jobs_list_three_regions_with_four_books():
+def test_jobs_list_four_jobs_with_four_books():
     jobs = client.get("/jobs").json()
-    assert [j["id"] for j in jobs] == ["test_tor", "test_nyc", "test_ldn"]
+    assert [j["id"] for j in jobs] == ["test_tor", "test_nyc", "test_ldn", "test_tor2"]
     assert all(len(j["books"]) == 4 for j in jobs)
     assert sum(j["trade_count"] for j in jobs) == len(TRADES)
 
@@ -179,3 +179,26 @@ def test_summary_rows_carry_limit_headroom():
     for r in data["rows"]:
         risk = client.get(f"/risk/{r['book']}").json()
         assert (r["over_by"], r["headroom"]) == (risk["over_by"], risk["headroom"])
+
+
+
+# ---------- regions (desks) roll up their jobs ----------
+def test_toronto_region_adds_up_both_jobs():
+    regions = {r["region"]: r for r in client.get("/regions").json()}
+    assert list(regions) == ["Toronto", "New York", "London"]
+    tor = regions["Toronto"]
+    jobs = {j["id"]: j for j in client.get("/jobs").json()}
+    assert [j["job_id"] for j in tor["jobs"]] == ["test_tor", "test_tor2"] and tor["job_count"] == 2
+    assert tor["dv01_total"] == round(jobs["test_tor"]["dv01_total"] + jobs["test_tor2"]["dv01_total"], 2)
+    assert tor["pnl_total"] == round(jobs["test_tor"]["pnl_total"] + jobs["test_tor2"]["pnl_total"], 2)
+    assert tor["breaches"] == jobs["test_tor"]["breaches"] + jobs["test_tor2"]["breaches"]
+    assert regions["London"]["job_count"] == 1
+
+
+def test_adding_a_job_does_not_change_existing_trades():
+    from app.seed import init_db, seed_trades
+    trades = seed_trades()
+    assert len(trades) == 96 and trades[72].trade_id == "T073"
+    assert {t.book.split("_")[0] for t in trades[72:]} == {"TOR2"}
+    assert {t.book.split("_")[0] for t in trades[:72]} == {"TOR", "NYC", "LDN"}
+    assert init_db() is False          # already seeded: running it again adds nothing

@@ -23,7 +23,7 @@ TOOLS = [
                        "and its policy warning level with a warning_status.",
         "input_schema": {
             "type": "object",
-            "properties": {"job_id": {"type": "string", "description": "Job ID, e.g. test_tor, test_nyc, test_ldn"}},
+            "properties": {"job_id": {"type": "string", "description": "Job ID, e.g. test_tor, test_tor2, test_nyc, test_ldn"}},
             "required": ["job_id"],
         },
     },
@@ -145,13 +145,25 @@ TOOLS = [
         "description": "Compare all desks (jobs) side by side: display name, region, total DV01, today's PnL and its "
                        "drivers, number of books in breach or above warning, plus rankings computed by code "
                        "(most profitable, biggest loss, most risk). Use for 'which desk made the most money', "
-                       "'compare Toronto and London', 'which desk has the most risk'.",
+                       "'compare Toronto and London', 'which desk has the most risk'. For one region's total "
+                       "across all its jobs, use get_region_summary.",
         "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_region_summary",
+        "description": "One region (desk), e.g. Toronto, rolled up over ALL of its jobs: total DV01, today's PnL and "
+                       "its drivers, books in breach, plus each job's share. Totals are added up by code. Use for "
+                       "'how much did the Toronto desk make', 'total risk for Toronto', when a region has several "
+                       "jobs. Without a region, lists every region's totals.",
+        "input_schema": {"type": "object", "properties": {
+            "region": {"type": "string", "description": "Region name, e.g. Toronto, New York, London"}}},
     },
     {
         "name": "get_top_trades",
         "description": "Rank trades by today's PnL or by DV01 risk: 'losers' (most negative PnL), 'winners' (most "
-                       "positive PnL) or 'largest_risk' (largest absolute DV01). Optional job_id; n up to 10.",
+                       "positive PnL) or 'largest_risk' (largest absolute DV01). Optional job_id; n up to 10. "
+                       "Use this for ANY 'biggest / worst / best / top N trades' question: it ranks by each "
+                       "trade's total PnL. Never build a ranking from get_pnl_breakdown or get_trade.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -219,6 +231,27 @@ def run_tool(db: Session, name: str, args: dict) -> dict:
     if handler is None:
         raise ToolError(f"Unknown tool '{name}'. Available: {', '.join(HANDLERS)}")
     return handler(db, **args)
+
+
+def _region(db: Session, region: str | None = None) -> dict:
+    desks = _desks(db)["desks"]
+    regions = sorted({d["region"] for d in desks}, key=[d["region"] for d in desks].index)
+    if region:
+        match = [r for r in regions if r.lower() == region.strip().lower()]
+        if not match:
+            raise ToolError(f"Unknown region '{region}'. Regions: {', '.join(regions)}")
+        regions = match
+    keys = ["dv01_total", "pnl_total", "pnl_new_trades", "pnl_carry", "pnl_market_moves", "pnl_resets"]
+    out = []
+    for r in regions:
+        jobs = [d for d in desks if d["region"] == r]
+        totals = {k: round(sum(j[k] for j in jobs), 2) for k in keys}
+        out.append({"region": r, "job_count": len(jobs), **totals, "abs_dv01": abs(totals["dv01_total"]),
+                    "books_in_breach": sum(j["books_in_breach"] for j in jobs),
+                    "books_above_warning": sum(j["books_above_warning"] for j in jobs),
+                    "jobs": [{k: j[k] for k in ("job_id", "name", "dv01_total", "pnl_total", "books_in_breach")}
+                             for j in jobs]})
+    return out[0] if region else {"regions": out}
 
 
 def _jobs(db: Session) -> dict:
@@ -488,6 +521,7 @@ HANDLERS = {
     "get_trader_activity": _trader,
     "get_attention_items": _attention,
     "get_desk_comparison": lambda db: _desks(db),
+    "get_region_summary": lambda db, region=None: _region(db, region),
     "get_top_trades": _top,
     "get_counterparty_exposure": _counterparty,
     "get_trade": _trade,

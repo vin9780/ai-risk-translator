@@ -3,12 +3,13 @@ import { ask } from "../api";
 import AskGuide from "./AskGuide";
 import RichText from "./RichText";
 import UsageLine from "./UsageLine";
-import type { AskFocus, AskResponse, Book, Job } from "../types";
+import type { AskFocus, AskResponse, Book, Job, Trade } from "../types";
 
 const SOURCE_LABEL = { claude: "Claude", claude_retry: "Claude (retried)", fallback: "Fallback", clarification: "Needs detail" };
 
 /** Free-form question box. Claude chooses which tools to call; every figure in the answer is checked. */
-export default function AskPanel({ job, focus, books = [] }: { job: Job; focus?: AskFocus; books?: Book[] }) {
+export default function AskPanel({ job, focus, books = [], trades = [] }:
+  { job: Job; focus?: AskFocus; books?: Book[]; trades?: Trade[] }) {
   const [showGuide, setShowGuide] = useState(false);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<AskResponse | null>(null);
@@ -31,13 +32,11 @@ export default function AskPanel({ job, focus, books = [] }: { job: Job; focus?:
         <input value={question} maxLength={500} placeholder={focus ? `Ask about this ${focus.kind === "pnl" ? "PnL driver" : focus.kind} (${focus.name})…` : `Ask about ${job.name}'s risk or PnL…`}
           onChange={(e) => setQuestion(e.target.value)} />
         <button className="primary" disabled={loading || question.trim().length < 3}>{loading ? "Thinking…" : "Ask"}</button>
-        {!focus && (
-          <button type="button" className="link-btn" onClick={() => setShowGuide((v) => !v)}>What can I ask?</button>
-        )}
+        <button type="button" className="link-btn" onClick={() => setShowGuide((v) => !v)}>What can I ask?</button>
       </form>
 
-      {showGuide && !focus && (
-        <AskGuide job={job} onClose={() => setShowGuide(false)} onPick={(q) => { setShowGuide(false); submit(q); }} />
+      {showGuide && (
+        <AskGuide job={job} focus={focus} trades={trades} onClose={() => setShowGuide(false)} onPick={(q) => { setShowGuide(false); submit(q); }} />
       )}
       {error && <p className="error">{error}</p>}
       {answer && (

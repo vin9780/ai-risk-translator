@@ -37,14 +37,24 @@ def seed_previous_close(db: Session, seed: list[Trade]) -> bool:
     - trades with new-trade PnL were booked today, so they did not exist yet
     - existing trades had slightly different DV01 (rates moved overnight)
     - one trade per job matured overnight, so it is in yesterday's close but not today."""
-    if db.scalar(select(func.count()).select_from(SnapshotRow)):
-        return False
     rng = random.Random(7)
     prev = []
     for t in seed:
         if t.pnl_new != 0:
             continue
         prev.append(t.model_copy(update={"dv01": round(t.dv01 * (1 + rng.uniform(-0.08, 0.08)), 2)}))
+    existing = db.scalar(select(SnapshotRow).where(SnapshotRow.label == PREVIOUS_CLOSE))
+    if existing is not None:
+        # A job added later: give its books a previous close too, without touching the others.
+        have = set(db.scalars(select(SnapshotTradeRow.book).where(SnapshotTradeRow.snapshot_id == existing.id)))
+        add = [t for t in prev if t.book not in have]
+        db.add_all(SnapshotTradeRow(snapshot_id=existing.id, trade_id=t.trade_id, book=t.book,
+                                    instrument=t.instrument, currency=t.currency, dv01=t.dv01, pnl=t.pnl)
+                   for t in add)
+        db.commit()
+        return bool(add)
+    if db.scalar(select(func.count()).select_from(SnapshotRow)):
+        return False
     matured = [("M01", "TOR_RATES", "2Y Swap", "CAD", 1_850.40), ("M02", "NYC_CREDIT", "IG CDS", "USD", -930.25),
                ("M03", "LDN_FX", "GBP/USD Fwd", "USD", 1_210.75)]
     when = (utcnow() - timedelta(days=1)).replace(hour=22, minute=0, second=0, microsecond=0, tzinfo=timezone.utc)

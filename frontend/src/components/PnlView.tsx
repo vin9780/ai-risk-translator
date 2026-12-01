@@ -65,7 +65,7 @@ export default function PnlView({ driver, job, books }: {
           onExplain={() => explainPnl(driver, job.id, books)}
           hint={`Click Explain for a plain-English summary of ${s.component.toLowerCase()}: which books and trades drove it. Every figure is checked against the PnL engine.`}
         />
-        <AskPanel job={job} focus={{ kind: "pnl", name: driver }} books={books} />
+        <AskPanel job={job} focus={{ kind: "pnl", name: driver }} books={books} trades={data.trades} />
       </div>
     </div>
   );

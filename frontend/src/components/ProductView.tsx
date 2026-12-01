@@ -84,7 +84,7 @@ export default function ProductView({ product, job, books, onSelectBook }: {
           onExplain={() => explainProduct(product, job.id, books)}
           hint={`Click Explain for a plain-English summary of ${product} risk: which books and trades drive it. Every figure is checked against the risk engine.`}
         />
-        <AskPanel job={job} focus={{ kind: "product", name: product }} books={books} />
+        <AskPanel job={job} focus={{ kind: "product", name: product }} books={books} trades={data.trades} />
       </div>
     </div>
   );

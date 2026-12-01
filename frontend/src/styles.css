@@ -221,3 +221,20 @@ main { max-width: 1400px; }
 .guide-group h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); margin-bottom: 2px; }
 .guide-q { text-align: left; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px; }
 .guide-q:hover { border-color: var(--accent); }
+
+/* Jobs page grouped by region (desk) */
+.region { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.region-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.region-head h2 { font-size: 17px; font-weight: 650; }
+.region-stats { margin-left: auto; display: flex; align-items: center; gap: 18px; color: var(--muted); font-size: 13px; }
+.region-stats b { color: var(--text); margin-left: 4px; font-size: 14px; }
+.region-stats b.neg { color: var(--red); }
+.region-stats b.pos { color: var(--green); }
+
+/* Login */
+.user-menu { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.login { min-height: 100vh; display: grid; place-items: center; }
+.login-card { width: min(420px, 92vw); background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  padding: 28px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+.login-card h1 { font-size: 22px; font-weight: 650; }
+.login-card .small { font-size: 12px; }

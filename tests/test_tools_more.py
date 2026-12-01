@@ -15,7 +15,7 @@ def call(name, **args):
 
 def test_attention_lists_every_breach():
     r = call("get_attention_items")
-    all_breaches = [b["book"] for j in ("test_tor", "test_nyc", "test_ldn")
+    all_breaches = [b["book"] for j in ("test_tor", "test_nyc", "test_ldn", "test_tor2")
                     for b in call("get_job_risk", job_id=j)["books"] if b["breach"]]
     assert sorted(b["book"] for b in r["books_in_breach"]) == sorted(all_breaches)
     assert r["breach_count"] == len(all_breaches)
@@ -52,3 +52,20 @@ def test_source_system_filter_and_errors():
         call("get_counterparty_exposure", source_system="Bloomberg")
     with pytest.raises(ToolError):
         call("get_counterparty_exposure", counterparty="Nobody Ltd")
+
+
+
+def test_region_summary_rolls_up_jobs():
+    r = call("get_region_summary", region="toronto")
+    tor, tor2 = call("get_job_risk", job_id="test_tor"), call("get_job_risk", job_id="test_tor2")
+    assert r["region"] == "Toronto" and r["job_count"] == 2
+    assert r["pnl_total"] == round(tor["job_pnl_total"] + tor2["job_pnl_total"], 2)
+    assert r["books_in_breach"] == tor["breach_count"] + tor2["breach_count"]
+    assert len(call("get_region_summary")["regions"]) == 3
+
+
+def test_unknown_region_lists_real_ones():
+    import pytest
+    from app.tools import ToolError
+    with pytest.raises(ToolError, match="Toronto"):
+        call("get_region_summary", region="Paris")

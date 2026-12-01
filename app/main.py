@@ -1,16 +1,17 @@
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app import repository as repo
-from app import audit, services
+from app import audit, auth, services
 from app.ask import answer_question
 from app.db import get_db
 from app.explainer import explain_pnl_with_checks, explain_product_with_checks, explain_with_checks
 from app.llm import stream_explanation
 from app.models import (
+    RegionSummary,
     AskRequest, AskResponse, Book, SnapshotRequest, ExplainRequest, ExplainResponse, Job, JobId, JobRenameRecord, JobRenameRequest, PnlBreakdown, PnlDriver,
     PnlExplainRequest, PnlExplainResponse, ProductBreakdown, ProductExplainRequest, ProductExplainResponse,
     RiskSummary, SummaryResponse, Trade, Usage,
@@ -28,7 +29,8 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="AI Risk Translator", lifespan=lifespan)
+# Every route requires a signed-in user when AUTH_ENABLED=true (see app/auth.py); /health and /docs stay public.
+app = FastAPI(title="AI Risk Translator", lifespan=lifespan, dependencies=[Depends(auth.require_user)])
 
 
 def saved_usage(t, outcome: str, answer: str, tools: list[str] | None = None) -> Usage:
@@ -44,6 +46,13 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/me")
+def me(request: Request):
+    """Who is signed in (the header shows this)."""
+    u = request.state.user
+    return {"username": u.username, "groups": list(u.groups), "auth_enabled": auth.enabled()}
 
 
 @app.get("/trades", response_model=list[Trade])
@@ -89,6 +98,12 @@ def list_jobs(db: Session = Depends(get_db)):
                         dv01_total=total.dv01_total, pnl_total=total.pnl_total,
                         breaches=sum(r.breach for r in rows)))
     return jobs
+
+
+@app.get("/regions", response_model=list[RegionSummary])
+def list_regions(db: Session = Depends(get_db)):
+    """Jobs grouped by region (desk), with region totals added up by the backend."""
+    return services.region_summaries(db)
 
 
 @app.patch("/jobs/{job_id}", response_model=JobRenameRecord)
@@ -226,7 +241,7 @@ def audit_requests(limit: int = Query(20, ge=1, le=200), endpoint: str | None = 
     q = select(LlmRequestRow).order_by(LlmRequestRow.created_at.desc()).limit(limit)
     if endpoint:
         q = q.where(LlmRequestRow.endpoint == endpoint)
-    return [{"request_id": r.id, "endpoint": r.endpoint, "subject": r.subject, "outcome": r.outcome,
+    return [{"request_id": r.id, "endpoint": r.endpoint, "username": r.username, "subject": r.subject, "outcome": r.outcome,
              "tools": r.tools, "claude_calls": r.claude_calls, "input_tokens": r.input_tokens,
              "output_tokens": r.output_tokens, "cache_read_tokens": r.cache_read_tokens,
              "cost_usd": r.cost_usd, "latency_ms": r.latency_ms, "created_at": r.created_at.isoformat(),
