@@ -1,5 +1,9 @@
-# Local PostgreSQL for development. pgvector image now, so Step 6 (vector search) needs no change.
-# Start:  docker compose up -d      Stop:  docker compose down      Wipe data:  docker compose down -v
+# Local infrastructure, and (with --profile app) the whole app in containers.
+#   Infra only (for running the app from your Mac):   docker compose up -d
+#   Everything in containers (what AWS will run):      docker compose --profile app up -d --build
+#   Load the policy vectors once:                      docker compose --profile app run --rm ingest
+#   Send 20 simulated trades through Kafka:           docker compose --profile app run --rm simulator
+#   Stop: docker compose --profile app down            Wipe data: add -v
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -50,6 +54,86 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
     depends_on:
       - kafka
+
+  # ---------------- the app (profile "app") ----------------
+  # Containers reach each other by service name (db, kafka, api). Secrets such as ANTHROPIC_API_KEY
+  # come from .env at run time; they are never copied into an image.
+  api:
+    profiles: [app]
+    build: .
+    image: risk-backend:local
+    container_name: risk-api
+    env_file: .env
+    environment: &backend-env
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-risk}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-risk}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db: {condition: service_healthy}
+
+  consumer:
+    profiles: [app]
+    image: risk-backend:local
+    container_name: risk-consumer
+    command: ["python", "-m", "app.stream.consumer"]
+    env_file: .env
+    environment: *backend-env
+    restart: unless-stopped        # Kafka may still be starting the first time
+    depends_on:
+      db: {condition: service_healthy}
+      kafka: {condition: service_started}
+      api: {condition: service_healthy}   # the API creates the tables and seed data first
+
+  simulator:
+    profiles: [app]
+    image: risk-backend:local
+    command: ["python", "-m", "app.stream.producer", "--count", "20", "--interval", "2"]
+    env_file: .env
+    environment: *backend-env
+    restart: "no"                  # one batch per run:  docker compose --profile app run --rm simulator
+    depends_on:
+      api: {condition: service_healthy}
+
+  ingest:
+    profiles: [app]
+    image: risk-backend:local
+    command: ["python", "-m", "app.rag.ingest"]
+    env_file: .env
+    environment: *backend-env
+    restart: "no"
+    depends_on:
+      db: {condition: service_healthy}
+
+  mcp:
+    profiles: [app]
+    image: risk-backend:local
+    container_name: risk-mcp
+    command: ["python", "-m", "app.mcp_server", "--http"]
+    env_file: .env
+    environment:
+      <<: *backend-env
+      MCP_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8765:8765"     # this Mac only: no token check on MCP until Step 10's second half
+    depends_on:
+      api: {condition: service_healthy}
+
+  web:
+    profiles: [app]
+    build:
+      context: ./frontend
+      args:                        # login settings from frontend/.env.local are passed in by you, see README
+        VITE_AUTH_ENABLED: ${VITE_AUTH_ENABLED:-false}
+        VITE_COGNITO_AUTHORITY: ${VITE_COGNITO_AUTHORITY:-}
+        VITE_COGNITO_CLIENT_ID: ${VITE_COGNITO_CLIENT_ID:-}
+        VITE_COGNITO_DOMAIN: ${VITE_COGNITO_DOMAIN:-}
+    image: risk-web:local
+    container_name: risk-web
+    ports:
+      - "127.0.0.1:3000:80"       # http://localhost:3000
+    depends_on:
+      api: {condition: service_healthy}
 
 volumes:
   risk-db-data:

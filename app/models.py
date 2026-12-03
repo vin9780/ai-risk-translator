@@ -26,7 +26,7 @@ class Usage(BaseModel):
 
 
 class Trade(BaseModel):
-    trade_id: str = Field(pattern=r"^T\d{3}$")
+    trade_id: str = Field(pattern=r"^T\d{3,6}$")
     book: Book
     instrument: str
     notional: float = Field(gt=0)
