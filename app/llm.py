@@ -1,3 +1,4 @@
+import os
 import time
 
 from anthropic import Anthropic
@@ -8,7 +9,42 @@ from app.routing import request_params, route_explain
 from app.models import ExplanationOutput, PnlContext, ProductContext, RiskSummary
 
 load_dotenv()
-client = Anthropic()
+
+
+def bedrock_model_id(model: str) -> str:
+    """claude-haiku-5-5 -> us.anthropic.claude-haiku-5-5 (Bedrock's cross-region inference profile).
+    The rest of the app, the audit log and the price table keep using the short names."""
+    return model if "." in model else os.getenv("BEDROCK_MODEL_PREFIX", "us.anthropic.") + model
+
+
+class _BedrockMessages:
+    def __init__(self, inner):
+        self._inner = inner
+
+    def create(self, **kwargs):
+        return self._inner.create(**{**kwargs, "model": bedrock_model_id(kwargs["model"])})
+
+    def stream(self, **kwargs):
+        return self._inner.stream(**{**kwargs, "model": bedrock_model_id(kwargs["model"])})
+
+
+class _BedrockClient:
+    """Same messages.create / messages.stream interface as the Anthropic client, so no call site changes."""
+    def __init__(self):
+        from anthropic import AnthropicBedrock
+        # Credentials come from the standard AWS chain: the ECS task role in the cloud, your CLI login locally.
+        self.messages = _BedrockMessages(AnthropicBedrock(aws_region=os.getenv("AWS_REGION", "us-east-1")).messages)
+
+
+def make_client():
+    """LLM_PROVIDER=anthropic (default): direct API with ANTHROPIC_API_KEY.
+    LLM_PROVIDER=bedrock: Claude on Amazon Bedrock with IAM credentials - no API key, billed to the AWS account."""
+    if os.getenv("LLM_PROVIDER", "anthropic").strip().lower() == "bedrock":
+        return _BedrockClient()
+    return Anthropic()
+
+
+client = make_client()
 MODEL = "claude-haiku-5-5"
 
 SYSTEM_PROMPT = """You explain trading risk to non-technical stakeholders in plain English.

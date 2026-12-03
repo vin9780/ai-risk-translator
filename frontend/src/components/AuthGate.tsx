@@ -1,28 +1,148 @@
-import type { ReactNode } from "react";
-import { useAuth } from "react-oidc-context";
-import { setAuthHooks } from "../auth";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  confirmResetPassword, confirmSignIn, getCurrentUser, resetPassword, signIn, signOut,
+} from "aws-amplify/auth";
+import { setOnExpired } from "../auth";
+import { HOURS_LABEL, isOpenNow } from "../hours";
+import MarketBackdrop from "./MarketBackdrop";
 
-/** Nothing in the app renders until the user has signed in with Cognito. */
+type Step = "loading" | "signIn" | "newPassword" | "forgot" | "forgotCode" | "signedIn";
+
+const PASSWORD_RULE = "At least 12 characters, with upper and lower case letters and a number.";
+
+/** Turn Cognito's error names into plain sentences; never show raw exception text. */
+function friendly(e: unknown): string {
+  const name = (e as { name?: string })?.name ?? "";
+  return ({
+    NotAuthorizedException: "That email and password don't match. Check them and try again.",
+    UserNotFoundException: "That email and password don't match. Check them and try again.",
+    InvalidPasswordException: `That password isn't strong enough. ${PASSWORD_RULE}`,
+    CodeMismatchException: "That code isn't right. Check the email and try again.",
+    ExpiredCodeException: "That code has expired. Ask for a new one.",
+    LimitExceededException: "Too many attempts. Wait a few minutes and try again.",
+    TooManyRequestsException: "Too many attempts. Wait a few minutes and try again.",
+    PasswordResetRequiredException: "You need to reset your password. Use 'Forgot password?'.",
+  } as Record<string, string>)[name] ?? "Something went wrong. Try again in a moment.";
+}
+
+/** Nothing in the app renders until the user has signed in. */
 export default function AuthGate({ children }: { children: ReactNode }) {
-  const auth = useAuth();
+  const [step, setStep] = useState<Step>("loading");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  // Set during render, not in an effect: child pages fetch data in their own effects, which run first.
-  setAuthHooks(() => auth.user?.access_token, () => auth.signinRedirect());
+  useEffect(() => {
+    setOnExpired(() => { setStep("signIn"); setNotice("Your session has expired. Sign in again."); });
+    getCurrentUser().then(() => setStep("signedIn")).catch(() => setStep("signIn"));
+  }, []);
 
-  if (auth.isLoading || auth.activeNavigator) return <div className="login"><p className="muted">Signing you in…</p></div>;
+  const go = (next: Step) => { setError(null); setNotice(null); setStep(next); };
 
-  if (!auth.isAuthenticated) {
-    return (
-      <div className="login">
-        <div className="login-card">
-          <h1>Traders Dashboard</h1>
-          <p className="muted">Risk and PnL for the desk, explained in plain English. Invite-only.</p>
-          {auth.error && <p className="error">Sign-in failed: {auth.error.message}</p>}
-          <button className="primary" onClick={() => auth.signinRedirect()}>Sign in</button>
-          <p className="muted small">All data in this app is synthetic.</p>
-        </div>
-      </div>
-    );
+  async function run(fn: () => Promise<void>) {
+    setBusy(true); setError(null);
+    try { await fn(); } catch (e) { setError(friendly(e)); } finally { setBusy(false); }
   }
-  return <>{children}</>;
+
+  const onSignIn = (e: FormEvent) => { e.preventDefault(); run(async () => {
+    const { isSignedIn, nextStep } = await signIn({ username: email.trim(), password });
+    if (isSignedIn) return setStep("signedIn");
+    if (nextStep.signInStep === "CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED") { setPassword(""); return go("newPassword"); }
+    if (nextStep.signInStep === "RESET_PASSWORD") return go("forgot");
+    throw new Error("unsupported step");
+  }); };
+
+  const onNewPassword = (e: FormEvent) => { e.preventDefault(); run(async () => {
+    const { isSignedIn } = await confirmSignIn({ challengeResponse: newPassword });
+    if (isSignedIn) setStep("signedIn");
+  }); };
+
+  const onForgot = (e: FormEvent) => { e.preventDefault(); run(async () => {
+    await resetPassword({ username: email.trim() });
+    go("forgotCode"); setNotice("If that email has an account, we've sent it a code.");
+  }); };
+
+  const onForgotCode = (e: FormEvent) => { e.preventDefault(); run(async () => {
+    await confirmResetPassword({ username: email.trim(), confirmationCode: code.trim(), newPassword });
+    setCode(""); setNewPassword(""); go("signIn"); setNotice("Password changed. Sign in with your new password.");
+  }); };
+
+  if (step === "signedIn") return <>{children}</>;
+  if (step === "loading") return <div className="welcome"><p className="muted signing">Loading…</p></div>;
+
+  const open = isOpenNow();
+  return (
+    <div className="welcome">
+      <MarketBackdrop />
+      <section className="welcome-card" aria-label="Sign in">
+        <div className="welcome-mark" aria-hidden>✦</div>
+        <h1>Traders Dashboard</h1>
+
+        {step === "signIn" && (
+          <form className="auth-form" onSubmit={onSignIn}>
+            <label>Email<input type="email" autoComplete="username" required value={email}
+              onChange={(e) => setEmail(e.target.value)} /></label>
+            <label>Password<input type="password" autoComplete="current-password" required value={password}
+              onChange={(e) => setPassword(e.target.value)} /></label>
+            {notice && <p className="auth-notice">{notice}</p>}
+            {error && <p className="error">{error}</p>}
+            <button className="primary welcome-signin" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+            <button type="button" className="link-btn auth-link" onClick={() => go("forgot")}>Forgot password?</button>
+          </form>
+        )}
+
+        {step === "newPassword" && (
+          <form className="auth-form" onSubmit={onNewPassword}>
+            <p className="muted">Welcome. Choose your own password to finish signing in.</p>
+            <label>New password<input type="password" autoComplete="new-password" required value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)} /></label>
+            <p className="auth-hint">{PASSWORD_RULE}</p>
+            {error && <p className="error">{error}</p>}
+            <button className="primary welcome-signin" disabled={busy}>{busy ? "Saving…" : "Set password"}</button>
+          </form>
+        )}
+
+        {step === "forgot" && (
+          <form className="auth-form" onSubmit={onForgot}>
+            <p className="muted">Enter your email and we'll send you a code to reset your password.</p>
+            <label>Email<input type="email" autoComplete="username" required value={email}
+              onChange={(e) => setEmail(e.target.value)} /></label>
+            {error && <p className="error">{error}</p>}
+            <button className="primary welcome-signin" disabled={busy}>{busy ? "Sending…" : "Send code"}</button>
+            <button type="button" className="link-btn auth-link" onClick={() => go("signIn")}>Back to sign in</button>
+          </form>
+        )}
+
+        {step === "forgotCode" && (
+          <form className="auth-form" onSubmit={onForgotCode}>
+            {notice && <p className="auth-notice">{notice}</p>}
+            <label>Code from the email<input inputMode="numeric" autoComplete="one-time-code" required value={code}
+              onChange={(e) => setCode(e.target.value)} /></label>
+            <label>New password<input type="password" autoComplete="new-password" required value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)} /></label>
+            <p className="auth-hint">{PASSWORD_RULE}</p>
+            {error && <p className="error">{error}</p>}
+            <button className="primary welcome-signin" disabled={busy}>{busy ? "Saving…" : "Change password"}</button>
+            <button type="button" className="link-btn auth-link" onClick={() => go("signIn")}>Back to sign in</button>
+          </form>
+        )}
+
+        <div className={`welcome-hours ${open ? "open" : "closed"}`}>
+          <span className="dot" />
+          <div><b>{open ? "Open now" : "Closed now"}</b><span>{HOURS_LABEL}</span></div>
+        </div>
+        <p className="welcome-fine">Invite-only. Need access? Ask the person who shared this link. All data is synthetic.</p>
+      </section>
+    </div>
+  );
+}
+
+/** Used by the top bar's Sign out button. */
+export async function signOutAndReload() {
+  await signOut();
+  window.location.reload();
 }

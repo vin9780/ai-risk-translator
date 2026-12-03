@@ -1,11 +1,16 @@
 import { accessToken, sessionExpired } from "./auth";
+import { CLOSED_MESSAGE } from "./hours";
 import type { AskFocus, AskResponse, Book, ExplainResponse, Job, JobId, JobRenameRecord, PnlBreakdown, PnlDriver, PnlExplainResponse, ProductBreakdown, ProductExplainResponse, RiskSummary, SummaryResponse, Trade, RegionSummary } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = accessToken();
+  const token = await accessToken();
   const headers = new Headers(init?.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const res = await fetch(`/api${path}`, { ...init, headers });
+  if ([502, 503, 504].includes(res.status)) {
+    // The load balancer answers 503 while the containers are stopped outside opening hours.
+    throw new Error(CLOSED_MESSAGE);
+  }
   if (res.status === 401) {
     sessionExpired();                                   // send the user back to sign in
     throw new Error("Your session has expired. Please sign in again.");

@@ -20,10 +20,12 @@ from aws_cdk import (
     aws_ecr_assets as ecr_assets,
     aws_ecs as ecs,
     aws_elasticloadbalancingv2 as elbv2,
+    aws_iam as iam,
     aws_logs as logs,
     aws_rds as rds,
     aws_s3 as s3,
     aws_s3_deployment as s3deploy,
+    aws_scheduler as scheduler,
     aws_secretsmanager as sm,
     aws_servicediscovery as sd,
 )
@@ -125,7 +127,7 @@ class RiskTranslatorStack(Stack):
                 email_body="You've been invited to the Traders Dashboard (synthetic demo data). "
                            "Username: {username}  Temporary password: {####}  "
                            "You'll choose your own password at first sign-in."),
-            removal_policy=RemovalPolicy.DESTROY,
+            removal_policy=RemovalPolicy.RETAIN,              # users and passwords survive `cdk destroy`
         )
         domain = pool.add_domain("Domain", cognito_domain=cognito.CognitoDomainOptions(
             domain_prefix=f"risk-translator-{self.account}"))
@@ -133,7 +135,7 @@ class RiskTranslatorStack(Stack):
         client = pool.add_client(
             "Web",
             generate_secret=False,                             # browser app: code flow with PKCE, no secret
-            auth_flows=cognito.AuthFlow(user_srp=True),
+            auth_flows=cognito.AuthFlow(user_srp=True),           # sign-in form in our app (password never sent)
             o_auth=cognito.OAuthSettings(
                 flows=cognito.OAuthFlows(authorization_code_grant=True),
                 scopes=[cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
@@ -154,7 +156,6 @@ class RiskTranslatorStack(Stack):
                     "authEnabled": True,
                     "authority": f"https://cognito-idp.{self.region}.amazonaws.com/{pool.user_pool_id}",
                     "clientId": client.user_pool_client_id,
-                    "domain": domain.base_url(),
                 }),
             ],
         )
@@ -167,7 +168,11 @@ class RiskTranslatorStack(Stack):
             str(ROOT), file="Dockerfile", platform=ecr_assets.Platform.LINUX_ARM64)
         anthropic_key = sm.Secret.from_secret_name_v2(self, "AnthropicKey", ANTHROPIC_SECRET_NAME)
 
+        # Claude provider: "anthropic" (API key from Secrets Manager) or "bedrock" (task role, billed to AWS).
+        #   cdk deploy -c llmProvider=bedrock
+        llm_provider = self.node.try_get_context("llmProvider") or "anthropic"
         backend_env = {
+            "LLM_PROVIDER": llm_provider,
             "DB_HOST": db.db_instance_endpoint_address, "DB_PORT": db.db_instance_endpoint_port, "DB_NAME": "risk",
             "KAFKA_BOOTSTRAP_SERVERS": f"kafka.{NAMESPACE}:9092",
             "AUTH_ENABLED": "true", "COGNITO_REGION": self.region,
@@ -185,6 +190,11 @@ class RiskTranslatorStack(Stack):
                  secrets=None, port: int | None = None) -> ecs.FargateTaskDefinition:
             td = ecs.FargateTaskDefinition(self, f"{name.title()}Task", family=f"risk-{name}", cpu=cpu,
                                            memory_limit_mib=memory, runtime_platform=arm64)
+            # Allowed to call Claude on Bedrock (only Anthropic models, only via inference profiles in this account).
+            td.add_to_task_role_policy(iam.PolicyStatement(
+                actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+                resources=["arn:aws:bedrock:*::foundation-model/anthropic.claude-*",
+                           f"arn:aws:bedrock:*:{self.account}:inference-profile/*anthropic.claude-*"]))
             container = td.add_container(
                 name, image=image, command=command, environment=environment or {}, secrets=secrets or {},
                 logging=ecs.LogDrivers.aws_logs(stream_prefix=name, log_retention=logs.RetentionDays.ONE_WEEK))
@@ -245,10 +255,41 @@ class RiskTranslatorStack(Stack):
         task("jobs", 512, 2048, command=["python", "-m", "app.rag.ingest"],
              environment=backend_env, secrets=backend_secrets)
 
+        # ---------------- opening hours ----------------
+        # Mon-Fri 9:00-18:00 Toronto time: the database starts at 8:40 and the containers at 8:50, so the app
+        # is ready by 9. Everything stops at 18:00 every day, and again at 23:30 in case it was started by hand
+        # or by a deploy in the evening. The website and login stay up; the API answers 503 while closed.
+        sched_role = iam.Role(self, "SchedulerRole", assumed_by=iam.ServicePrincipal("scheduler.amazonaws.com"))
+        sched_role.add_to_policy(iam.PolicyStatement(
+            actions=["ecs:UpdateService"],
+            resources=[f"arn:aws:ecs:{self.region}:{self.account}:service/{cluster.cluster_name}/risk-*"]))
+        sched_role.add_to_policy(iam.PolicyStatement(
+            actions=["rds:StartDBInstance", "rds:StopDBInstance"], resources=[db.instance_arn]))
+
+        def at(name: str, cron: str, api: str, payload: dict) -> None:
+            scheduler.CfnSchedule(
+                self, name, schedule_expression=f"cron({cron})", schedule_expression_timezone="America/Toronto",
+                flexible_time_window=scheduler.CfnSchedule.FlexibleTimeWindowProperty(mode="OFF"),
+                target=scheduler.CfnSchedule.TargetProperty(
+                    arn=f"arn:aws:scheduler:::aws-sdk:{api}", role_arn=sched_role.role_arn,
+                    input=Stack.of(self).to_json_string(payload),
+                    retry_policy=scheduler.CfnSchedule.RetryPolicyProperty(maximum_retry_attempts=2)))
+
+        weekdays, every_day = "? * MON-FRI *", "? * * *"
+        at("OpenDb", f"40 8 {weekdays}", "rds:startDBInstance", {"DbInstanceIdentifier": db.instance_identifier})
+        at("CloseDb", f"5 18 {every_day}", "rds:stopDBInstance", {"DbInstanceIdentifier": db.instance_identifier})
+        at("CloseDbLate", f"35 23 {every_day}", "rds:stopDBInstance",
+           {"DbInstanceIdentifier": db.instance_identifier})
+        for svc in ("kafka", "api", "consumer"):
+            ref = {"Cluster": cluster.cluster_name, "Service": f"risk-{svc}"}
+            at(f"Open{svc.title()}", f"50 8 {weekdays}", "ecs:updateService", {**ref, "DesiredCount": 1})
+            at(f"Close{svc.title()}", f"0 18 {every_day}", "ecs:updateService", {**ref, "DesiredCount": 0})
+            at(f"Close{svc.title()}Late", f"30 23 {every_day}", "ecs:updateService", {**ref, "DesiredCount": 0})
+
         # ---------------- outputs (the scripts read these) ----------------
         public_subnets = ",".join(s.subnet_id for s in vpc.public_subnets)
         for key, value in {
-            "AppUrl": app_url, "UserPoolId": pool.user_pool_id, "UserPoolClientId": client.user_pool_client_id,
+            "AppUrl": app_url, "LlmProvider": llm_provider, "UserPoolId": pool.user_pool_id, "UserPoolClientId": client.user_pool_client_id,
             "ClusterName": cluster.cluster_name, "DbInstanceId": db.instance_identifier,
             "PublicSubnets": public_subnets, "AppSecurityGroup": app_sg.security_group_id,
         }.items():
