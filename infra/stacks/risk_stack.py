@@ -13,6 +13,7 @@ from pathlib import Path
 
 from aws_cdk import (
     CfnOutput, Duration, RemovalPolicy, Stack,
+    aws_certificatemanager as acm,
     aws_cloudfront as cf,
     aws_cloudfront_origins as origins,
     aws_cognito as cognito,
@@ -23,6 +24,8 @@ from aws_cdk import (
     aws_iam as iam,
     aws_logs as logs,
     aws_rds as rds,
+    aws_route53 as route53,
+    aws_route53_targets as targets,
     aws_s3 as s3,
     aws_s3_deployment as s3deploy,
     aws_scheduler as scheduler,
@@ -88,9 +91,23 @@ class RiskTranslatorStack(Stack):
         strip_api = cf.Function(self, "StripApi", runtime=cf.FunctionRuntime.JS_2_0, code=cf.FunctionCode.from_inline(
             "function handler(event) { var r = event.request; r.uri = r.uri.replace(/^\\/api/, '') || '/'; return r; }"))
 
+        # Custom domain (optional):  cdk deploy -c domain=tradersdashboard.link
+        # The domain must be registered in Route 53 (which creates its hosted zone). The site answers on the
+        # domain and www.<domain>; the certificate is issued by ACM and validated through DNS automatically.
+        domain_name = self.node.try_get_context("domain")
+        zone = cert = None
+        site_names: list[str] = []
+        if domain_name:
+            zone = route53.HostedZone.from_lookup(self, "Zone", domain_name=domain_name)
+            site_names = [domain_name, f"www.{domain_name}"]
+            cert = acm.Certificate(self, "Cert", domain_name=domain_name, subject_alternative_names=site_names[1:],
+                                   validation=acm.CertificateValidation.from_dns(zone))
+
         dist = cf.Distribution(
             self, "Cdn",
             comment="AI Risk Translator",
+            domain_names=site_names or None,
+            certificate=cert,
             default_root_object="index.html",
             price_class=cf.PriceClass.PRICE_CLASS_100,
             default_behavior=cf.BehaviorOptions(
@@ -111,7 +128,12 @@ class RiskTranslatorStack(Stack):
                 ),
             },
         )
-        app_url = f"https://{dist.distribution_domain_name}/"
+        app_url = f"https://{domain_name}/" if domain_name else f"https://{dist.distribution_domain_name}/"
+        if zone:
+            for i, name in enumerate(site_names):
+                alias = route53.RecordTarget.from_alias(targets.CloudFrontTarget(dist))
+                route53.ARecord(self, f"SiteA{i}", zone=zone, record_name=name, target=alias)
+                route53.AaaaRecord(self, f"SiteAaaa{i}", zone=zone, record_name=name, target=alias)
 
         pool = cognito.UserPool(
             self, "Users",
@@ -131,7 +153,8 @@ class RiskTranslatorStack(Stack):
         )
         domain = pool.add_domain("Domain", cognito_domain=cognito.CognitoDomainOptions(
             domain_prefix=f"risk-translator-{self.account}"))
-        login_urls = [app_url, "http://localhost:5173/", "http://localhost:3000/"]
+        login_urls = [app_url, f"https://{dist.distribution_domain_name}/", "http://localhost:5173/",
+                      "http://localhost:3000/"]
         client = pool.add_client(
             "Web",
             generate_secret=False,                             # browser app: code flow with PKCE, no secret

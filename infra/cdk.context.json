@@ -6,5 +6,9 @@
     "us-east-1d",
     "us-east-1e",
     "us-east-1f"
-  ]
+  ],
+  "hosted-zone:account=308946946386:domainName=tradersdashboard.link:region=us-east-1": {
+    "Id": "/hostedzone/Z0512128ZZ97A4YMHKIS",
+    "Name": "tradersdashboard.link."
+  }
 }
