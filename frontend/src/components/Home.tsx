@@ -54,7 +54,7 @@ export default function Home({ job, books, onBooksChange, onSelect, onSelectProd
     num<PnlExplainRow>("total", "Total"),
   ], []);
 
-  if (error && !data) return <p className="error">Could not load the summary: {error}. Is FastAPI running on port 8000?</p>;
+  if (error && !data) return <p className="error">Could not load the summary: {error}</p>;
   if (!data) return <p className="muted">Loading risk summary…</p>;
 
   return (

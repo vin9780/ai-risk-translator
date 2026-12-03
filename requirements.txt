@@ -9,7 +9,7 @@ pydantic>=2.14
 python-dotenv>=1.2
 
 # Claude
-anthropic>=2.14       # output_config (effort) support
+anthropic[bedrock]>=2.14   # output_config (effort) support; [bedrock] adds AWS signing for LLM_PROVIDER=bedrock
 
 # Database (Step 3)
 SQLAlchemy>=2.0.58,<2.1

@@ -1,39 +1,53 @@
-/** Login settings (Amazon Cognito, authorization code flow with PKCE - no client secret in the browser).
- *  Off unless VITE_AUTH_ENABLED=true, so local development works without AWS. */
-import type { AuthProviderProps } from "react-oidc-context";
+/** Login with Amazon Cognito, on our own page (Amplify Auth, SRP protocol: the password itself is never sent).
+ *
+ *  Where the settings come from:
+ *   - AWS: /config.json, written next to the site by the deploy (CDK).
+ *   - Local: VITE_* values from frontend/.env.local (or login off when they're missing). */
+import { Amplify } from "aws-amplify";
+import { fetchAuthSession } from "aws-amplify/auth";
+
+export interface AuthConfig {
+  authEnabled: boolean;
+  authority: string;      // https://cognito-idp.<region>.amazonaws.com/<user pool id>
+  clientId: string;
+}
 
 const env = import.meta.env;
-export const AUTH_ENABLED = env.VITE_AUTH_ENABLED === "true";
-
-export const oidcConfig: AuthProviderProps = {
+let config: AuthConfig = {
+  authEnabled: env.VITE_AUTH_ENABLED === "true",
   authority: env.VITE_COGNITO_AUTHORITY ?? "",
-  client_id: env.VITE_COGNITO_CLIENT_ID ?? "",
-  redirect_uri: window.location.origin + "/",
-  response_type: "code",
-  scope: "openid email profile",
-  automaticSilentRenew: true,                        // refresh the token before it expires
-  // After Cognito sends us back with ?code=..., remove it from the address bar.
-  onSigninCallback: () => window.history.replaceState({}, document.title, window.location.pathname),
+  clientId: env.VITE_COGNITO_CLIENT_ID ?? "",
 };
 
-/** Cognito has no standard logout endpoint in its discovery document, so we build its URL. */
-export const logoutUrl = () =>
-  `${env.VITE_COGNITO_DOMAIN}/logout?client_id=${env.VITE_COGNITO_CLIENT_ID}` +
-  `&logout_uri=${encodeURIComponent(window.location.origin + "/")}`;
+/** Called once before the app renders. A missing or non-JSON /config.json (local dev) keeps the VITE_ values. */
+export async function loadConfig(): Promise<void> {
+  try {
+    const res = await fetch("/config.json", { cache: "no-store" });
+    if (res.ok && (res.headers.get("content-type") ?? "").includes("json")) {
+      config = { ...config, ...(await res.json()) };
+    }
+  } catch {
+    /* keep build-time values */
+  }
+  if (config.authEnabled) {
+    const userPoolId = config.authority.split("/").pop() ?? "";
+    Amplify.configure({ Auth: { Cognito: { userPoolId, userPoolClientId: config.clientId } } });
+  }
+}
 
-// api.ts asks for the current token here, so it doesn't need React hooks.
-let tokenGetter: () => string | undefined = () => undefined;
+export const authEnabled = () => config.authEnabled;
+
+/** The current access token (refreshed automatically when it's about to expire), or undefined when signed out. */
+export async function accessToken(): Promise<string | undefined> {
+  if (!config.authEnabled) return undefined;
+  try {
+    return (await fetchAuthSession()).tokens?.accessToken?.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+// AuthGate registers what to do when the API says the session is no longer valid.
 let onExpired: () => void = () => {};
-export const setAuthHooks = (get: () => string | undefined, expired: () => void) => {
-  tokenGetter = get;
-  onExpired = expired;
-};
-export const accessToken = () => tokenGetter();
-/** A 401 sends the user to sign in again - but at most once every 30 s, so a server that rejects every
- *  token (wrong client ID in .env, say) shows an error instead of redirecting forever. */
-export const sessionExpired = () => {
-  const last = Number(sessionStorage.getItem("auth_redirect_at") ?? 0);
-  if (Date.now() - last < 30_000) return;
-  sessionStorage.setItem("auth_redirect_at", String(Date.now()));
-  onExpired();
-};
+export const setOnExpired = (fn: () => void) => { onExpired = fn; };
+export const sessionExpired = () => onExpired();

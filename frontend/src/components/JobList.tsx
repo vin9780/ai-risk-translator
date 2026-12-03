@@ -22,7 +22,7 @@ export default function JobList({ onOpen }: { onOpen: (j: Job) => void }) {
     return () => clearInterval(timer);
   }, []);
 
-  if (error) return <p className="error">Could not load jobs: {error}. Is FastAPI running on port 8000?</p>;
+  if (error) return <p className="error">Could not load jobs: {error}</p>;
   if (!jobs || !regions) return <p className="muted">Loading jobs…</p>;
 
   const trades = jobs.reduce((n, j) => n + j.trade_count, 0);

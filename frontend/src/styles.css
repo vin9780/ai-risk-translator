@@ -233,8 +233,41 @@ main { max-width: 1400px; }
 
 /* Login */
 .user-menu { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; }
-.login { min-height: 100vh; display: grid; place-items: center; }
-.login-card { width: min(420px, 92vw); background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
-  padding: 28px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
-.login-card h1 { font-size: 22px; font-weight: 650; }
-.login-card .small { font-size: 12px; }
+/* Welcome / sign-in screen: one centred card, nothing about the desk before sign-in */
+.welcome { min-height: 100vh; display: grid; place-items: center; padding: 28px 18px; background: var(--bg);
+  position: relative; overflow: hidden; }
+@media (min-width: 1000px) { .welcome { justify-items: end; padding-right: 9vw; } }   /* card right, map visible left */
+.route-flow { stroke-dasharray: 60 900; animation: route-flow 4s linear infinite; }
+@keyframes route-flow { from { stroke-dashoffset: 960; } to { stroke-dashoffset: 0; } }
+.city-pulse { transform-box: fill-box; transform-origin: center; animation: city-pulse 3s ease-in-out infinite; }
+@keyframes city-pulse { 0%, 100% { opacity: .5; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .route-flow, .city-pulse { animation: none; } }
+.backdrop { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.welcome .signing { text-align: center; }
+.welcome-card { width: min(420px, 100%); position: relative; z-index: 1; }
+.welcome-card { background: rgba(23, 26, 33, .92); backdrop-filter: blur(6px); border: 1px solid var(--border); border-radius: 16px; padding: 30px;
+  display: flex; flex-direction: column; gap: 14px; }
+.welcome-mark { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font-size: 19px;
+  color: var(--accent); background: rgba(91, 141, 239, .14); border: 1px solid rgba(91, 141, 239, .35); }
+.welcome-card h1 { font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
+.welcome-card > .muted { font-size: 14px; line-height: 1.5; }
+.welcome-signin { padding: 12px 16px; font-size: 15px; font-weight: 600; border-radius: 10px; margin-top: 4px; }
+.welcome-signin:hover { filter: brightness(1.1); }
+.welcome-hours { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg); font-size: 13px; }
+.welcome-hours div { display: flex; flex-direction: column; gap: 2px; }
+.welcome-hours div span { color: var(--muted); font-weight: 400; }
+.welcome-hours .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex: none; }
+.welcome-hours.open .dot { background: var(--green); box-shadow: 0 0 0 4px rgba(76, 175, 125, .18); }
+.welcome-hours.closed .dot { background: var(--amber); box-shadow: 0 0 0 4px rgba(240, 180, 41, .18); }
+.welcome-hours.open b { color: var(--green); }
+.welcome-hours.closed b { color: var(--amber); }
+.welcome-fine { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.auth-form input { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 11px 12px;
+  color: var(--text); font: inherit; font-size: 14px; }
+.auth-form input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(91, 141, 239, .2); }
+.auth-link { align-self: center; font-size: 13px; }
+.auth-hint { font-size: 12px; color: var(--muted); margin-top: -4px; }
+.auth-notice { font-size: 13px; color: var(--green); }

@@ -27,8 +27,21 @@ def _add_missing_columns() -> None:
 
 
 def init_db() -> bool:
-    """Create missing tables; load jobs, books and trades only if the database is empty.
-    Returns True if data was loaded."""
+    """Create missing tables and load missing seed data. On AWS the API, consumer and MCP containers start at
+    the same moment, so on PostgreSQL a database lock makes them take turns (otherwise two would insert the
+    same seed rows)."""
+    if engine.dialect.name != "postgresql":
+        return _init_db()
+    from sqlalchemy import text
+    with engine.connect() as lock:
+        lock.execute(text("SELECT pg_advisory_lock(424242)"))
+        try:
+            return _init_db()
+        finally:
+            lock.execute(text("SELECT pg_advisory_unlock(424242)"))
+
+
+def _init_db() -> bool:
     Base.metadata.create_all(engine)
     _add_missing_columns()
     from app.snapshots import seed_previous_close

@@ -1,0 +1,3 @@
+# AWS CDK (infrastructure as code).   cd infra && pip install -r requirements.txt
+aws-cdk-lib>=2.270,<3
+constructs>=10.4,<11

@@ -1,18 +1,17 @@
-import { useAuth } from "react-oidc-context";
-import { logoutUrl } from "../auth";
+import { useEffect, useState } from "react";
+import { getCurrentUser } from "aws-amplify/auth";
+import { signOutAndReload } from "./AuthGate";
 
 /** Signed-in user and Sign out, in the top bar. Only rendered when login is on. */
 export default function UserMenu() {
-  const auth = useAuth();
-  const name = auth.user?.profile.email ?? auth.user?.profile["cognito:username"] ?? "Signed in";
-  const signOut = async () => {
-    await auth.removeUser();                  // forget tokens in this browser
-    window.location.href = logoutUrl();       // end the Cognito session too
-  };
+  const [name, setName] = useState("");
+  useEffect(() => {
+    getCurrentUser().then((u) => setName(u.signInDetails?.loginId ?? u.username)).catch(() => {});
+  }, []);
   return (
     <div className="user-menu">
-      <span className="muted">{String(name)}</span>
-      <button className="ghost small" onClick={signOut}>Sign out</button>
+      <span className="muted">{name}</span>
+      <button className="ghost small" onClick={signOutAndReload}>Sign out</button>
     </div>
   );
 }
