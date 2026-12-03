@@ -6,6 +6,7 @@ Run over HTTP (how remote agents would connect):              python -m app.mcp_
 """
 import json
 import logging
+import os
 import sys
 import time
 from typing import Any, Literal
@@ -176,8 +177,9 @@ def main() -> None:
                         format="%(asctime)s %(levelname)s %(message)s")
     init_db()
     if "--http" in sys.argv:
-        # Local only for now. Exposed beyond localhost it needs authentication (OAuth / Cognito, Step 10).
-        mcp.run("streamable-http", host="127.0.0.1", port=8765)
+        # Default: this machine only. In a container MCP_HOST=0.0.0.0, published to localhost only by compose;
+        # exposed beyond that it needs a token check (Cognito client credentials, Step 10 second half).
+        mcp.run("streamable-http", host=os.getenv("MCP_HOST", "127.0.0.1"), port=int(os.getenv("MCP_PORT", "8765")))
     else:
         mcp.run("stdio")
 

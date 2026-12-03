@@ -3,19 +3,40 @@
 An LLM-powered platform that translates trading risk metrics (DV01, cashflows) into plain-language explanations for non-technical stakeholders. All data is synthetic.
 
 ## Tech stack
-- **Backend:** Python, FastAPI, Pydantic
-- **LLM:** Claude Sonnet / Haiku (coming in Week 2)
-- **Frontend:** React (coming in Week 2)
-- **Testing:** pytest
+- **Backend:** Python, FastAPI, Pydantic, SQLAlchemy, PostgreSQL + pgvector
+- **LLM:** Claude (Haiku by default, routed per request), tool use, prompt caching, number verification
+- **RAG:** LangChain, BM25 + vector hybrid search, cross-encoder reranking
+- **Streaming:** Kafka (KRaft), idempotent consumer, dead-letter queue
+- **Agents:** MCP server (15 read-only tools)
+- **Frontend:** React, TypeScript, AG Grid; login with Amazon Cognito
+- **Quality:** pytest (170+ tests), 67-case eval suite, LLM jury, DeepEval
 
 ## Run locally
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt     # app + tests + evals (the Docker image uses requirements.txt only)
+docker compose up -d                      # PostgreSQL + Kafka
 uvicorn app.main:app --reload
+cd frontend && npm install && npm run dev # http://localhost:5173
 ```
 Open http://127.0.0.1:8000/docs for the interactive API docs.
+
+## Run everything in Docker (what AWS runs)
+One backend image runs the API, the Kafka consumer, the trade simulator, the MCP server and the RAG ingest job;
+the web image serves the React build with nginx and forwards `/api` to the API.
+```bash
+docker compose --profile app up -d --build     # first build takes a few minutes (models are baked in)
+docker compose --profile app run --rm ingest   # once: embed the policies into pgvector
+docker compose ps                              # api should be "healthy"
+```
+- App: http://localhost:3000   API docs: http://localhost:8000/docs   Kafka UI: http://localhost:8080
+- Send 20 trades through Kafka: `docker compose --profile app run --rm simulator`
+- Logs: `docker compose logs -f api consumer`
+- Stop: `docker compose --profile app down` (add `-v` to wipe the database)
+
+Before this, stop anything already using ports 8000 or 3000 (e.g. a local uvicorn).
+For login in the containers, add the four `VITE_*` lines to `.env` too (compose passes them to the web build).
 
 ## Run tests
 ```bash
@@ -32,10 +53,11 @@ python -m pytest -v
 | GET | `/risk/{book}` | DV01 total, largest trade, limit breach for a book |
 
 ## Roadmap
-- [x] Week 1: Synthetic risk data, FastAPI, tests
-- [ ] Week 2-3: Claude API explanations, streaming, structured output
-- [ ] Week 4: Tool use for deterministic risk calculations
-- [ ] Week 5-6: RAG over risk policy documents (pgvector)
-- [ ] Week 7-8: Agent for day-over-day risk changes, MCP server
-- [ ] Week 9: Evaluation suite
+- [x] Synthetic risk data, FastAPI, tests
+- [x] Claude explanations, streaming, structured output with number checks
+- [x] React dashboard, PostgreSQL
+- [x] Tool use, Kafka trade stream
+- [x] RAG over risk policies (pgvector), agent, MCP server
+- [x] Evaluation suite, routing, cost tracking, login
+- [ ] AWS deployment (ECS Fargate, RDS, S3 + CloudFront, Bedrock, Cognito) - in progress
 - [ ] Week 10-11: Docker, AWS deployment, observability

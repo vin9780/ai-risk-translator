@@ -6,7 +6,8 @@
 set -euo pipefail
 EMAIL="${1:?usage: $0 your-email}"
 REGION="${AWS_REGION:-us-east-1}"
-APP_URL="http://localhost:5173/"
+APP_URL="http://localhost:5173/"      # npm run dev
+DOCKER_URL="http://localhost:3000/"   # the web container
 
 POOL=$(aws cognito-idp create-user-pool --region "$REGION" --pool-name risk-translator-users \
   --admin-create-user-config AllowAdminCreateUserOnly=true \
@@ -24,7 +25,7 @@ CLIENT=$(aws cognito-idp create-user-pool-client --region "$REGION" --user-pool-
   --allowed-o-auth-flows code --allowed-o-auth-flows-user-pool-client \
   --allowed-o-auth-scopes openid email profile \
   --supported-identity-providers COGNITO \
-  --callback-urls "$APP_URL" --logout-urls "$APP_URL" \
+  --callback-urls "$APP_URL" "$DOCKER_URL" --logout-urls "$APP_URL" "$DOCKER_URL" \
   --explicit-auth-flows ALLOW_USER_SRP_AUTH ALLOW_REFRESH_TOKEN_AUTH \
   --access-token-validity 60 --id-token-validity 60 --refresh-token-validity 1 \
   --token-validity-units AccessToken=minutes,IdToken=minutes,RefreshToken=days \

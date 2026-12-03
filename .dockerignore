@@ -1,0 +1,18 @@
+# Keep secrets, local environments and anything not needed to run the backend out of the image.
+.env
+.env.*
+!.env.example
+.git
+.venv
+.vscode
+.deepeval
+.pytest_cache
+**/__pycache__
+**/*.pyc
+frontend
+evals
+tests
+scripts
+infra
+*.md
+!docs/**/*.md

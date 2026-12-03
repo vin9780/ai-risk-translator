@@ -1,0 +1,9 @@
+# Local development: the app plus evals and tests.   pip install -r requirements-dev.txt
+-r requirements.txt
+
+# Evals (Step 9+)
+deepeval>=4.3
+
+# Tests
+pytest>=9.1
+httpx>=0.28

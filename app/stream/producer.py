@@ -32,13 +32,14 @@ def new_trade(trade_id: str, rng: random.Random) -> Trade:
 
 def next_trade_number() -> int:
     """Next unused trade number, so repeated runs create new trades instead of overwriting old ones."""
-    from sqlalchemy import func, select
+    from sqlalchemy import select
 
     from app.db import SessionLocal
     from app.tables import TradeRow
     with SessionLocal() as db:
-        last = db.scalar(select(func.max(TradeRow.trade_id)))
-    return int(last[1:]) + 1 if last else 1
+        ids = db.scalars(select(TradeRow.trade_id)).all()
+    # Numeric, not text, max: as text "T999" sorts after "T1000".
+    return max((int(i[1:]) for i in ids if i[1:].isdigit()), default=0) + 1
 
 
 def event(trade: Trade, event_type: str = "NEW") -> dict:

@@ -1,3 +1,4 @@
+# What the app needs to RUN (this is what the Docker image installs). Dev tools: requirements-dev.txt.
 # Direct dependencies only; pip resolves the rest.
 # (A full `pip freeze` pinned every sub-package and broke as soon as new libraries needed newer versions.)
 
@@ -30,12 +31,5 @@ huggingface-hub<1.0   # 1.x needs click>=8.4.2, which conflicts with deepeval
 # MCP server (Step 8)
 mcp>=2.3
 
-# Evals (Step 9+)
-deepeval>=4.3
-
 # Login (Cognito access tokens)
 PyJWT[crypto]>=2.10
-
-# Tests
-pytest>=9.1
-httpx>=0.28
