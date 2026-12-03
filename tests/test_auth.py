@@ -92,3 +92,14 @@ def test_audit_records_who_asked(monkeypatch):
     save(t, "claude", "an answer")
     with SessionLocal() as db:
         assert db.get(LlmRequestRow, t.request_id).username == "vineel"
+
+
+def test_database_url_built_from_secret_fields(monkeypatch):
+    """On AWS the RDS secret arrives as separate fields; special characters in the password must survive."""
+    from app.db import _database_url
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("DB_HOST", "db.example.internal")
+    monkeypatch.setenv("DB_USER", "risk")
+    monkeypatch.setenv("DB_PASSWORD", "p@ss:w/rd#1")
+    monkeypatch.setenv("DB_NAME", "risk")
+    assert _database_url() == "postgresql+psycopg://risk:p%40ss%3Aw%2Frd%231@db.example.internal:5432/risk"

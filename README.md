@@ -38,6 +38,21 @@ docker compose ps                              # api should be "healthy"
 Before this, stop anything already using ports 8000 or 3000 (e.g. a local uvicorn).
 For login in the containers, add the four `VITE_*` lines to `.env` too (compose passes them to the web build).
 
+## Deploy to AWS (CDK)
+Everything is defined in `infra/` (one stack): S3 + CloudFront for the site, Cognito for invite-only login,
+ECS Fargate (ARM) for the API, Kafka, consumer and MCP, RDS PostgreSQL + pgvector, Secrets Manager, CloudWatch.
+```bash
+npm install -g aws-cdk                     # once
+pip install -r infra/requirements.txt      # once
+(cd infra && cdk bootstrap)                # once per AWS account/region
+./scripts/aws/set_anthropic_key.sh         # once: key goes to Secrets Manager (typed hidden)
+./scripts/aws/deploy.sh                    # build + deploy (first time ~20 min)
+./scripts/aws/run_task.sh ingest           # once: embed the policies
+./scripts/aws/invite_user.sh you@example.com
+./scripts/aws/stop.sh  /  ./scripts/aws/start.sh   # stop paying for compute when not in use
+(cd infra && cdk destroy)                  # remove everything
+```
+
 ## Run tests
 ```bash
 python -m pytest -v

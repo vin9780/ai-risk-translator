@@ -6,16 +6,19 @@ import "./styles.css";
 import { AuthProvider } from "react-oidc-context";
 import App from "./App";
 import AuthGate from "./components/AuthGate";
-import { AUTH_ENABLED, oidcConfig } from "./auth";
+import { authEnabled, loadConfig, oidcConfig } from "./auth";
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    {AUTH_ENABLED ? (
-      <AuthProvider {...oidcConfig}>
-        <AuthGate><App /></AuthGate>
-      </AuthProvider>
-    ) : (
-      <App />
-    )}
-  </React.StrictMode>
-);
+// Read the login settings first (config.json on AWS), then render.
+loadConfig().then(() => {
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      {authEnabled() ? (
+        <AuthProvider {...oidcConfig()}>
+          <AuthGate><App /></AuthGate>
+        </AuthProvider>
+      ) : (
+        <App />
+      )}
+    </React.StrictMode>
+  );
+});
