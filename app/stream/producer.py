@@ -13,7 +13,7 @@ from confluent_kafka import Producer
 
 from app.models import Trade
 from app.risk_data import COUNTERPARTIES, DV01_SCALE, INSTRUMENTS, JOBS, JOB_OF_BOOK, SOURCE_SYSTEMS, TRADERS, book_type
-from app.stream.config import BOOTSTRAP, TRADES_TOPIC, ensure_topics
+from app.stream.config import TRADES_TOPIC, client_config, ensure_topics
 
 
 def new_trade(trade_id: str, rng: random.Random) -> Trade:
@@ -59,11 +59,10 @@ def main() -> None:
     ensure_topics()
     if args.start is None:
         args.start = next_trade_number()
-    producer = Producer({
-        "bootstrap.servers": BOOTSTRAP,
+    producer = Producer(client_config(**{
         "acks": "all",                 # wait for all in-sync replicas
         "enable.idempotence": True,    # broker drops duplicates caused by producer retries
-    })
+    }))
 
     def send(key: str, value: bytes) -> None:
         producer.produce(TRADES_TOPIC, key=key, value=value,
