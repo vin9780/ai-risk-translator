@@ -3,10 +3,12 @@
 # (A full `pip freeze` pinned every sub-package and broke as soon as new libraries needed newer versions.)
 
 # API
-fastapi>=0.143
+fastapi==0.143.0            # exact pair tested together: FastAPI's telemetry + OpenTelemetry 1.46 broke
+opentelemetry-api==1.45.2   # every request (get_logger() signature change) on AWS, Dec 4
 uvicorn>=0.54
 pydantic>=2.14
 python-dotenv>=1.2
+tzdata>=2025.2   # time-zone database for zoneinfo (the slim Docker image has none)
 
 # Claude
 anthropic[bedrock]>=2.14   # output_config (effort) support; [bedrock] adds AWS signing for LLM_PROVIDER=bedrock
