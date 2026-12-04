@@ -17,6 +17,7 @@ psycopg[binary]>=3.2.13
 
 # Kafka (Step 5)
 confluent-kafka>=2.16
+aws-msk-iam-sasl-signer-python>=1.0.2   # IAM sign-in for Amazon MSK (KAFKA_AUTH=iam)
 
 # RAG (Step 6)
 langchain-core>=1.7.7

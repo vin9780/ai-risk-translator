@@ -11,7 +11,7 @@ from confluent_kafka import Consumer, KafkaError, Producer, TopicPartition
 
 from app.db import SessionLocal
 from app.seed import init_db
-from app.stream.config import BOOTSTRAP, CONSUMER_GROUP, DLQ_TOPIC, TRADES_TOPIC, ensure_topics
+from app.stream.config import CONSUMER_GROUP, DLQ_TOPIC, TRADES_TOPIC, client_config, ensure_topics
 from app.stream.events import handle_message
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -27,13 +27,12 @@ def stop(*_):
 def main() -> None:
     init_db()
     ensure_topics()
-    consumer = Consumer({
-        "bootstrap.servers": BOOTSTRAP,
+    consumer = Consumer(client_config(**{
         "group.id": CONSUMER_GROUP,
         "enable.auto.commit": False,          # we commit ourselves, after the DB write
         "auto.offset.reset": "earliest",
-    })
-    dlq = Producer({"bootstrap.servers": BOOTSTRAP, "acks": "all", "enable.idempotence": True})
+    }))
+    dlq = Producer(client_config(**{"acks": "all", "enable.idempotence": True}))
     consumer.subscribe([TRADES_TOPIC])
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)

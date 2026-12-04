@@ -1,6 +1,7 @@
 {
   "app": "python3 app.py",
   "context": {
+    "domain": "tradersdashboard.link",
     "@aws-cdk/aws-ecs:disableEcsImdsBlocking": true
   }
 }
