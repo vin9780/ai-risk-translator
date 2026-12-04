@@ -121,3 +121,13 @@ class LlmCallRow(Base):
     cost_usd: Mapped[float] = mapped_column(Float)
     latency_ms: Mapped[int] = mapped_column(Integer)
     stop_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
+class DemoSignupRow(Base):
+    """Someone who signed themselves up for the demo (app/demo.py). Used for expiry and abuse limits."""
+    __tablename__ = "demo_signups"
+    email: Mapped[str] = mapped_column(String(254), primary_key=True)
+    username: Mapped[str] = mapped_column(String(120), default="", index=True)    # Cognito username (a UUID)
+    ip: Mapped[str] = mapped_column(String(64), default="", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+

@@ -52,7 +52,8 @@ def test_no_token_is_rejected():
 
 def test_valid_token_gets_in_and_shows_who():
     assert get("/jobs", token()).status_code == 200
-    assert get("/me", token()).json() == {"username": "vineel", "groups": ["trader"], "auth_enabled": True}
+    assert get("/me", token()).json() == {"username": "vineel", "groups": ["trader"], "auth_enabled": True,
+                                         "demo": None}   # not a demo user: no limits
 
 
 @pytest.mark.parametrize("bad", [

@@ -29,6 +29,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const scope = (job: JobId, books: Book[]) =>
   new URLSearchParams([["job", job], ...books.map((b) => ["books", b])]).toString();
 
+export interface DemoStatus { daily_limit: number; used_today: number; left_today: number; expires: string | null; expired: boolean }
+export interface Me { username: string; groups: string[]; auth_enabled: boolean; demo: DemoStatus | null }
+export const getMe = () => request<Me>("/me");
+
+/** Public (no token): instant demo account; Cognito emails a temporary password. */
+export async function demoSignup(email: string): Promise<string> {
+  const res = await fetch("/api/demo-signup", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }),
+  });
+  if ([502, 503, 504].includes(res.status)) throw new Error(CLOSED_MESSAGE);
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(typeof body?.detail === "string" ? body.detail : "Something went wrong. Try again.");
+  return body.message as string;
+}
+
 export const getJobs = () => request<Job[]>("/jobs");
 export const getRegions = () => request<RegionSummary[]>("/regions");
 

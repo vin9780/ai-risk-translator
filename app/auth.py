@@ -14,7 +14,8 @@ import jwt
 from fastapi import HTTPException, Request
 
 # FastAPI serves its docs pages outside app dependencies; they only describe the API, never return data.
-PUBLIC = {"/health", "/", "/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"}
+PUBLIC = {"/health", "/", "/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect",
+          "/demo-signup"}   # self-service demo sign-up: rate-limited in app/demo.py
 
 # Who is making the current request, so the audit log can record it.
 current_username: ContextVar[str] = ContextVar("current_username", default="")

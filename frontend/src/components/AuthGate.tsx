@@ -2,11 +2,12 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   confirmResetPassword, confirmSignIn, getCurrentUser, resetPassword, signIn, signOut,
 } from "aws-amplify/auth";
-import { setOnExpired } from "../auth";
+import { accessRequestEmail, demoSignupEnabled, setOnExpired } from "../auth";
+import { demoSignup } from "../api";
 import { HOURS_LABEL, isOpenNow } from "../hours";
 import MarketBackdrop from "./MarketBackdrop";
 
-type Step = "loading" | "signIn" | "newPassword" | "forgot" | "forgotCode" | "signedIn";
+type Step = "loading" | "signIn" | "newPassword" | "forgot" | "forgotCode" | "demo" | "signedIn";
 
 const PASSWORD_RULE = "At least 12 characters, with upper and lower case letters and a number.";
 
@@ -66,6 +67,17 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     go("forgotCode"); setNotice("If that email has an account, we've sent it a code.");
   }); };
 
+  const onDemo = (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(null);
+    demoSignup(email.trim())
+      .then((msg) => { setPassword(""); go("signIn"); setNotice(`${msg} Then sign in below with that email and password.`); })
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setBusy(false));
+  };
+
+  const requestEmail = accessRequestEmail();
+  const requestLink = requestEmail && `mailto:${requestEmail}?subject=${encodeURIComponent("Access request: Traders Dashboard")}`
+    + `&body=${encodeURIComponent("Hi Vineel,\n\nI'd like full access to the Traders Dashboard.\n\nName:\nCompany / role:\nWhy:\n")}`;
+
   const onForgotCode = (e: FormEvent) => { e.preventDefault(); run(async () => {
     await confirmResetPassword({ username: email.trim(), confirmationCode: code.trim(), newPassword });
     setCode(""); setNewPassword(""); go("signIn"); setNotice("Password changed. Sign in with your new password.");
@@ -92,6 +104,28 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             {error && <p className="error">{error}</p>}
             <button className="primary welcome-signin" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
             <button type="button" className="link-btn auth-link" onClick={() => go("forgot")}>Forgot password?</button>
+            {demoSignupEnabled() && (
+              <div className="auth-alt">
+                <span>No account?</span>
+                <button type="button" className="link-btn" onClick={() => go("demo")}>Try the demo</button>
+                {requestLink && <><span aria-hidden>·</span><a className="link-btn" href={requestLink}>Request full access</a></>}
+              </div>
+            )}
+          </form>
+        )}
+
+        {step === "demo" && (
+          <form className="auth-form" onSubmit={onDemo}>
+            <p className="muted">Get instant access with your email. We'll send you a temporary password.</p>
+            <label>Email<input type="email" autoComplete="email" required value={email}
+              onChange={(e) => setEmail(e.target.value)} /></label>
+            <ul className="auth-hint demo-terms">
+              <li>10 questions a day, for 7 days</li>
+              <li>All data is synthetic</li>
+            </ul>
+            {error && <p className="error">{error}</p>}
+            <button className="primary welcome-signin" disabled={busy}>{busy ? "Sending…" : "Send my password"}</button>
+            <button type="button" className="link-btn auth-link" onClick={() => go("signIn")}>Back to sign in</button>
           </form>
         )}
 
@@ -135,7 +169,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           <span className="dot" />
           <div><b>{open ? "Open now" : "Closed now"}</b><span>{HOURS_LABEL}</span></div>
         </div>
-        <p className="welcome-fine">Invite-only. Need access? Ask the person who shared this link. All data is synthetic.</p>
+        <p className="welcome-fine">{demoSignupEnabled()
+          ? "Full access is by invitation. All data is synthetic."
+          : "Invite-only. Need access? Ask the person who shared this link. All data is synthetic."}</p>
       </section>
     </div>
   );

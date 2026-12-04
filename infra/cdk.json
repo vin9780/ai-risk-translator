@@ -2,6 +2,7 @@
   "app": "python3 app.py",
   "context": {
     "domain": "tradersdashboard.link",
+    "accessRequestEmail": "vineelr91@gmail.com",
     "@aws-cdk/aws-ecs:disableEcsImdsBlocking": true
   }
 }

@@ -10,6 +10,8 @@ export interface AuthConfig {
   authEnabled: boolean;
   authority: string;      // https://cognito-idp.<region>.amazonaws.com/<user pool id>
   clientId: string;
+  demoSignup?: boolean;          // show "Try the demo" (instant, limited account)
+  accessRequestEmail?: string;   // where "Request full access" emails go
 }
 
 const env = import.meta.env;
@@ -36,6 +38,8 @@ export async function loadConfig(): Promise<void> {
 }
 
 export const authEnabled = () => config.authEnabled;
+export const demoSignupEnabled = () => config.authEnabled && !!config.demoSignup;
+export const accessRequestEmail = () => config.accessRequestEmail ?? "";
 
 /** The current access token (refreshed automatically when it's about to expire), or undefined when signed out. */
 export async function accessToken(): Promise<string | undefined> {

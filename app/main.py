@@ -5,7 +5,7 @@ from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app import repository as repo
-from app import audit, auth, services
+from app import audit, auth, demo, services
 from app.ask import answer_question
 from app.db import get_db
 from app.explainer import explain_pnl_with_checks, explain_product_with_checks, explain_with_checks
@@ -49,10 +49,20 @@ def health():
 
 
 @app.get("/me")
-def me(request: Request):
-    """Who is signed in (the header shows this)."""
+def me(request: Request, db: Session = Depends(get_db)):
+    """Who is signed in (the header shows this), and what a demo user has left today."""
     u = request.state.user
-    return {"username": u.username, "groups": list(u.groups), "auth_enabled": auth.enabled()}
+    return {"username": u.username, "groups": list(u.groups), "auth_enabled": auth.enabled(),
+            "demo": demo.status(u.username, u.groups, db)}
+
+
+@app.post("/demo-signup")
+def demo_signup(body: demo.DemoSignupRequest, request: Request, db: Session = Depends(get_db)):
+    """Public: instant demo account (temporary password by email), with daily limits. See app/demo.py."""
+    return demo.signup(body, request, db)
+
+
+QUOTA = [Depends(demo.check_quota)]   # every endpoint that calls the model
 
 
 @app.get("/trades", response_model=list[Trade])
@@ -159,7 +169,7 @@ def get_book_risk(book: Book, db: Session = Depends(get_db)):
     return build_risk_summary(db, book)
 
 
-@app.post("/explain", response_model=ExplainResponse)
+@app.post("/explain", response_model=ExplainResponse, dependencies=QUOTA)
 def explain(request: ExplainRequest, db: Session = Depends(get_db)):
     summary = build_risk_summary(db, request.book)
     with audit.track("explain", f"book {request.book}") as t:
@@ -173,7 +183,7 @@ def explain(request: ExplainRequest, db: Session = Depends(get_db)):
         usage=saved_usage(t, source, out.explanation),
     )
 
-@app.post("/explain/pnl", response_model=PnlExplainResponse)
+@app.post("/explain/pnl", response_model=PnlExplainResponse, dependencies=QUOTA)
 def explain_pnl(request: PnlExplainRequest, db: Session = Depends(get_db)):
     """AI explanation of one PnL driver: code builds the facts, Claude explains, code checks."""
     chosen, trades = select(db, request.job, request.books)
@@ -184,7 +194,7 @@ def explain_pnl(request: PnlExplainRequest, db: Session = Depends(get_db)):
                               source=source, usage=saved_usage(t, source, out.explanation))
 
 
-@app.post("/explain/product", response_model=ProductExplainResponse)
+@app.post("/explain/product", response_model=ProductExplainResponse, dependencies=QUOTA)
 def explain_product(request: ProductExplainRequest, db: Session = Depends(get_db)):
     """AI explanation of one product's risk over the selected books."""
     if request.product not in PRODUCTS:
@@ -223,7 +233,7 @@ def repo_books() -> set[str]:
     return set(BOOKS)
 
 
-@app.post("/ask", response_model=AskResponse)
+@app.post("/ask", response_model=AskResponse, dependencies=QUOTA)
 def ask(request: AskRequest, db: Session = Depends(get_db)):
     """Free-form question. Claude picks the tools; code runs them and checks every figure in the answer."""
     with audit.track("ask", request.question.strip()) as t:
@@ -293,7 +303,7 @@ def policy_search(q: str = Query(min_length=2, max_length=300)):
     return search(q)
 
 
-@app.post("/explain/stream")
+@app.post("/explain/stream", dependencies=QUOTA)
 def explain_stream(request: ExplainRequest, db: Session = Depends(get_db)):
     summary = build_risk_summary(db, request.book)
     return StreamingResponse(
