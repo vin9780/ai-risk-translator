@@ -40,9 +40,10 @@ For login in the containers, add the four `VITE_*` lines to `.env` too (compose 
 
 ## Deploy to AWS (CDK)
 Everything is defined in `infra/` (one stack): S3 + CloudFront for the site, Cognito for invite-only login,
-ECS Fargate (ARM) for the API, Kafka, consumer and MCP, RDS PostgreSQL + pgvector, Secrets Manager, CloudWatch.
-Kafka is one KRaft container by default; `-c kafka=msk` swaps in Amazon MSK (2 brokers, IAM auth over TLS, no
-passwords). The app code is the same: `KAFKA_AUTH=iam` only changes how the clients sign in.
+ECS Fargate (ARM) for the API, consumer and MCP, RDS PostgreSQL + pgvector, Secrets Manager, CloudWatch.
+Kafka is Amazon MSK (2 brokers, IAM auth over TLS, no passwords). MSK can't be stopped, so it lives in its own small
+stack that EventBridge Scheduler creates at 8:00 on weekdays and deletes at 18:00 (~$0.90/day instead of ~$2.20).
+The consumer finds the day's cluster by name. Locally, docker compose runs a single Kafka broker instead.
 ```bash
 npm install -g aws-cdk                     # once
 pip install -r infra/requirements.txt      # once
@@ -52,8 +53,7 @@ pip install -r infra/requirements.txt      # once
 ./scripts/aws/run_task.sh ingest           # once: embed the policies
 ./scripts/aws/invite_user.sh you@example.com
 ./scripts/aws/stop.sh  /  ./scripts/aws/start.sh   # stop paying for compute when not in use
-./scripts/aws/deploy.sh -c kafka=msk       # Amazon MSK (IAM auth) instead of the Kafka container: ~$2.20/day,
-./scripts/aws/deploy.sh                    #   can't be stopped, so deploy without it again when done
+./scripts/aws/msk.sh up|down|status       # Amazon MSK by hand (the scheduler creates it 8:00 weekdays, deletes 18:00)
 (cd infra && cdk destroy)                  # remove everything
 ```
 

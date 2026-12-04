@@ -6,7 +6,7 @@ aws rds start-db-instance --db-instance-identifier "$DB" >/dev/null 2>&1 && echo
 echo "waiting for the database..."
 aws rds wait db-instance-available --db-instance-identifier "$DB"
 SERVICES="risk-api risk-consumer"
-[ "$(out KafkaMode)" = "msk" ] || SERVICES="risk-kafka $SERVICES"   # MSK runs on its own
+echo "MSK: $(aws kafka list-clusters-v2 --cluster-name-filter risk-msk --query 'ClusterInfoList[0].State' --output text)  (none? ./scripts/aws/msk.sh up)"
 for s in $SERVICES; do
   aws ecs update-service --cluster "$CLUSTER" --service "$s" --desired-count 1 >/dev/null && echo "started $s"
 done
